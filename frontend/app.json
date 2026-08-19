@@ -10,7 +10,10 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.emergent.studentmarketplace.sy9vox"
+      "bundleIdentifier": "com.emergent.studentmarketplace.sy9vox",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Attach photos to your uRezource listings"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +21,8 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.emergent.studentmarketplace.sy9vox"
+      "package": "com.emergent.studentmarketplace.sy9vox",
+      "permissions": ["READ_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES"]
     },
     "web": {
       "bundler": "metro",
@@ -34,6 +38,12 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#000000"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "uRezource needs photos to attach to your listings"
         }
       ]
     ],

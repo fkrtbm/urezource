@@ -1,13 +1,16 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Share, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import * as Clipboard from "expo-clipboard";
 
 import { theme } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { fileUrl } from "@/src/uploads";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
 
@@ -49,6 +52,23 @@ export default function ListingDetail() {
 
   const onFav = async () => { await api(`/favorites/${listing.id}`, { method: "POST" }); await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); };
   const onReport = async () => { await api("/reports", { method: "POST", body: JSON.stringify({ target_type: "listing", target_id: listing.id, reason: "Reported by user" }) }); alert("Reported. Thanks."); };
+  const onShare = async () => {
+    try {
+      const s = await api(`/listings/${listing.id}/share`);
+      const shareUrl = s.url;
+      if (Platform.OS === "web") {
+        if (typeof navigator !== "undefined" && (navigator as any).share) {
+          await (navigator as any).share({ title: listing.title, url: shareUrl });
+        } else {
+          await Clipboard.setStringAsync(shareUrl);
+          alert("Link copied to clipboard!");
+        }
+      } else {
+        await Share.share({ message: `${listing.title} · uRezource\n${shareUrl}`, url: shareUrl });
+      }
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    } catch (e: any) { alert(e.message); }
+  };
 
   if (loading) return <SafeAreaView style={styles.safe}><ActivityIndicator color={theme.colors.brandPrimary} style={{ marginTop: 100 }} /></SafeAreaView>;
   if (!listing) return null;
@@ -61,10 +81,16 @@ export default function ListingDetail() {
     <SafeAreaView style={styles.safe} edges={["top"]} testID="listing-detail-screen">
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
         <View style={styles.hero}>
-          <Ionicons name={listing.listing_type === "service" ? "briefcase" : listing.listing_type === "rental" ? "cube" : "book"} size={80} color={theme.colors.brandPrimary} />
+          {listing.photos?.[0] ? (
+            <Image source={{ uri: fileUrl(listing.photos[0]) }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          ) : (
+            <Ionicons name={listing.listing_type === "service" ? "briefcase" : listing.listing_type === "rental" ? "cube" : "book"} size={80} color={theme.colors.brandPrimary} />
+          )}
+          {listing.photos?.[0] && <View style={styles.heroScrim} />}
           <View style={styles.heroActions}>
             <Pressable testID="back-btn" onPress={() => router.back()} style={styles.floatBtn}><Ionicons name="chevron-back" size={22} color={theme.colors.onSurface} /></Pressable>
             <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+              <Pressable testID="share-btn" onPress={onShare} style={styles.floatBtn}><Ionicons name="share-outline" size={20} color={theme.colors.onSurface} /></Pressable>
               <Pressable testID="fav-btn" onPress={onFav} style={styles.floatBtn}><Ionicons name="heart-outline" size={22} color={theme.colors.onSurface} /></Pressable>
               <Pressable testID="report-btn" onPress={onReport} style={styles.floatBtn}><Ionicons name="flag-outline" size={20} color={theme.colors.onSurface} /></Pressable>
             </View>
@@ -132,7 +158,8 @@ export default function ListingDetail() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
-  hero: { height: 260, backgroundColor: theme.colors.brandTertiary, alignItems: "center", justifyContent: "center", position: "relative" },
+  hero: { height: 260, backgroundColor: theme.colors.brandTertiary, alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" },
+  heroScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(28,29,26,0.15)" },
   heroActions: { position: "absolute", top: theme.spacing.lg, left: theme.spacing.lg, right: theme.spacing.lg, flexDirection: "row", justifyContent: "space-between" },
   floatBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(253,251,247,0.95)", alignItems: "center", justifyContent: "center" },
   badge: { alignSelf: "flex-start", backgroundColor: theme.colors.brandTertiary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: theme.radius.pill },

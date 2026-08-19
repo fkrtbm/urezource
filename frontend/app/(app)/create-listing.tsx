@@ -3,10 +3,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 
 import { theme } from "@/src/theme";
 import { Button, Chip } from "@/src/ui";
 import { api } from "@/src/api";
+import { pickAndUploadImage, fileUrl } from "@/src/uploads";
 
 export default function CreateListing() {
   const router = useRouter();
@@ -18,10 +20,22 @@ export default function CreateListing() {
   const [cat, setCat] = useState("");
   const [location, setLocation] = useState("");
   const [avail, setAvail] = useState("");
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
   useEffect(() => { api("/categories").then(setCats); }, []);
+
+  const addPhoto = async () => {
+    setErr(""); setUploading(true);
+    try {
+      const r = await pickAndUploadImage();
+      if (r) setPhotos((p) => [...p, r.id]);
+    } catch (e: any) { setErr(e.message); }
+    finally { setUploading(false); }
+  };
+  const removePhoto = (id: string) => setPhotos((p) => p.filter((x) => x !== id));
 
   const submit = async () => {
     setErr("");
@@ -34,7 +48,7 @@ export default function CreateListing() {
         body: JSON.stringify({
           title, description, category_slug: cat, listing_type: ltype,
           price_cents: priceCents, currency: "cad",
-          photos: [], location, availability: avail, cancellation_policy: "flexible",
+          photos, location, availability: avail, cancellation_policy: "flexible",
         }),
       });
       router.replace(`/listing/${l.id}`);
@@ -69,6 +83,20 @@ export default function CreateListing() {
           <TextInput testID="create-price" style={styles.input} placeholder="Price CAD (0 for free)" placeholderTextColor={theme.colors.muted} value={priceCad} onChangeText={setPriceCad} keyboardType="numeric" />
           <TextInput testID="create-location" style={styles.input} placeholder="Location (optional)" placeholderTextColor={theme.colors.muted} value={location} onChangeText={setLocation} />
           <TextInput testID="create-avail" style={styles.input} placeholder="Availability (optional)" placeholderTextColor={theme.colors.muted} value={avail} onChangeText={setAvail} />
+
+          <Text style={styles.label}>Photos ({photos.length})</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm, paddingVertical: 4 }}>
+            {photos.map((id) => (
+              <Pressable key={id} onPress={() => removePhoto(id)} testID={`photo-${id}`}>
+                <Image source={{ uri: fileUrl(id) }} style={styles.thumb} contentFit="cover" />
+                <View style={styles.removeBadge}><Ionicons name="close" size={12} color="#fff" /></View>
+              </Pressable>
+            ))}
+            <Pressable onPress={addPhoto} disabled={uploading} style={styles.addPhoto} testID="add-photo-btn">
+              {uploading ? <ActivityIndicator color={theme.colors.brandPrimary} /> : <Ionicons name="camera" size={26} color={theme.colors.brandPrimary} />}
+            </Pressable>
+          </ScrollView>
+
           {err ? <Text style={{ color: theme.colors.error, fontWeight: "600" }}>{err}</Text> : null}
           <Button title="Publish listing" onPress={submit} loading={saving} testID="create-submit-btn" />
         </ScrollView>
@@ -83,4 +111,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: "800" },
   label: { fontSize: 13, fontWeight: "700", color: theme.colors.onSurfaceSecondary, marginTop: theme.spacing.sm },
   input: { height: 54, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: theme.spacing.lg, fontSize: 15, color: theme.colors.onSurface },
+  thumb: { width: 84, height: 84, borderRadius: theme.radius.md },
+  removeBadge: { position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
+  addPhoto: { width: 84, height: 84, borderRadius: theme.radius.md, borderWidth: 2, borderColor: theme.colors.brandPrimary, borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
 });

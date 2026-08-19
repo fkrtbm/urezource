@@ -1,9 +1,10 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import * as WebBrowser from "expo-web-browser";
 
 import { theme } from "@/src/theme";
 import { Button, Card } from "@/src/ui";
@@ -33,7 +34,25 @@ export default function BookingDetail() {
 
   const pay = async () => {
     setBusy(true);
-    try { await api(`/bookings/${id}/pay`, { method: "POST" }); await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); await load(); } finally { setBusy(false); }
+    try {
+      // Try real Stripe checkout first; fall back to mock if provider not onboarded
+      try {
+        const s = await api(`/bookings/${id}/checkout`, { method: "POST" });
+        await WebBrowser.openBrowserAsync(s.url);
+        setTimeout(load, 2000);
+        return;
+      } catch (e: any) {
+        // Provider not connected to Stripe — use mock pay for demo
+        if (String(e.message).includes("not connected") || String(e.message).includes("not configured")) {
+          await api(`/bookings/${id}/pay`, { method: "POST" });
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          await load();
+          return;
+        }
+        throw e;
+      }
+    } catch (e: any) { alert(e.message); }
+    finally { setBusy(false); }
   };
   const complete = async () => { setBusy(true); try { await api(`/bookings/${id}/complete`, { method: "POST" }); await load(); } finally { setBusy(false); } };
   const cancel = async () => { setBusy(true); try { await api(`/bookings/${id}/cancel`, { method: "POST" }); await load(); } finally { setBusy(false); } };
@@ -93,7 +112,7 @@ export default function BookingDetail() {
           </Card>
         )}
 
-        <Text style={styles.note}>NOTE: Payment is mocked for demo. Stripe Connect integration is scaffolded and can be wired with real keys.</Text>
+        <Text style={styles.note}>Real Stripe Connect payments — providers must complete payout onboarding first. If not, we fall back to demo mode.</Text>
       </ScrollView>
     </SafeAreaView>
   );

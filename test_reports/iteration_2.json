@@ -1,0 +1,54 @@
+{
+  "summary": "Iteration 2 (Stripe Connect degraded, Emergent Object Storage uploads, Verified Student code via Emergent Resend, Shareable listing links) verified end-to-end. 12/12 new pytest tests pass; regression 27/27 iteration_1 tests still pass. Frontend Expo web preview: profile shows Verified Student card + Payouts (Stripe) card with 'Demo mode active' text, listing detail hero + share button in top-right work, create-listing modal has functional Photos section with camera add-photo-btn.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/verify/send-code", "issue": "Domain check uses substring '.ca' anywhere in the domain (e.g. domain.ends-with('.ca') is not what's checked — `'.ca' in domain` accepts things like 'foo.cabinet.com'). Consider using tld/domain-suffix check for stricter school-only enforcement."},
+      {"endpoint": "POST /api/verify/send-code", "issue": "Backend inserts verify_codes row BEFORE calling send_email; if email delivery fails (502) the DB row is created but the user has no way to retrieve the code. Consider inserting only after successful send, or delete on failure."},
+      {"endpoint": "POST /api/uploads", "issue": "Storage lazy-initialization uses a module-level `_storage_key` — safe for single worker but could race under multi-worker uvicorn. Currently fine (single worker via supervisor)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "profile", "issues": ["All four new UI blocks render cleanly on 390x844 viewport with consistent spacing. Touch targets look ≥44px."]},
+      {"screen": "create-listing", "issues": ["Photos row scrolls horizontally, add-photo-btn is 84x84 dashed square — visually clear."]}
+    ],
+    "react_native_issues": [
+      {"component": "pointerEvents prop", "issue": "Console warning 'props.pointerEvents is deprecated. Use style.pointerEvents' (react-native-web) — surfaces on login screen and other screens. Likely inside a dependency (@expo/vector-icons or gesture-handler). Non-blocking but should be tracked."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration2_features.py",
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/iter2_results.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: Seed data sets verified_school=True for all demo users, including sara — makes it hard to demo/test the send-code UI without a fresh signup. Consider setting one of the demo users (e.g. sara) to verified_school=False so the 'Verify my school email' flow is visible for reviewers.",
+    "OPTIONAL: Tighten .ca domain check in /api/verify/send-code (currently `'.ca' in domain` also matches 'foo.cabinet.com').",
+    "OPTIONAL: Move verify_codes upsert to AFTER successful email send (currently orphan rows on 502).",
+    "OPTIONAL: Track 'props.pointerEvents deprecated' RN-web warning to its source dependency."
+  ],
+  "critical_code_review_comments": [
+    "server.py now ~1180 lines — approaching the 700-line threshold from playbook; splitting into routers (auth, listings, bookings, uploads, stripe, verify, share, admin) would help maintenance.",
+    "Uploads correctly go through Emergent Object Storage proxy (init on first call, stale-key retry pattern implemented).",
+    "Stripe Connect endpoints correctly return 503 (not 500) when STRIPE_API_KEY is the 'sk_test_emergent' placeholder — clear message returned to client.",
+    "Verify-code path enforces 15-min expiry and increments attempts (with 429 after 5) — good.",
+    "Share HTML sets og:title/og:description/og:url + meta refresh — works in-browser and returns 404 for unknown ids.",
+    "Frontend uses process.env.EXPO_PUBLIC_BACKEND_URL consistently in api.ts and uploads.ts."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration2_features.py (created)"
+  ],
+  "success_rate": {"backend": "100% (12/12 new + 27/27 regression = 39/39)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "Tests created TEST_ prefixed uploads (images) and one TEST_ListingWithPhoto listing (deleted at end of test). Sara's verified_school_email was set to 'test_confirm@utoronto.ca' as a side-effect of TestVerifyCode::test_confirm_flow_via_db — verified_school was already true so no visible change.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend base URL: https://student-marketplace-81.preview.emergentagent.com. STRIPE_API_KEY is intentionally 'sk_test_emergent' placeholder — expect 503 on /stripe/connect/onboarding and /bookings/{id}/checkout, fallback to /bookings/{id}/pay works. Uploads and Emergent Resend email delivery are LIVE via Emergent proxies. For verify-code E2E, look up the code in MongoDB db.verify_codes (query by lowercased school_email since backend lowercases input). Demo users maya, liam, sara all seeded with verified_school=True, so the frontend 'Verify my school email' button is hidden — sign up a fresh account to see that UI.",
+  "rca_of_issue": "N/A — all requested features work as intended.",
+  "mocked_apis_verified": [
+    "POST /api/bookings/{id}/pay (mock fallback) — verified in TestStripeConnectDegraded::test_checkout_returns_503",
+    "Stripe Connect degrades to 503 with clear message when STRIPE_API_KEY=='sk_test_emergent'"
+  ]
+}

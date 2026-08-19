@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { theme } from "@/src/theme";
 import { Chip, Wordmark } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { fileUrl } from "@/src/uploads";
 
 const money = (cents: number, cur = "cad") => cents === 0 ? "Free" : `$${(cents / 100).toFixed(0)} ${cur.toUpperCase()}`;
 
@@ -90,7 +91,11 @@ export default function Explore() {
           renderItem={({ item, index }) => (
             <Pressable testID={`listing-card-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={[styles.card, { minHeight: 200 + (index % 3) * 40 }]}>
               <View style={styles.cardImg}>
-                <Ionicons name={item.listing_type === "service" ? "briefcase" : item.listing_type === "rental" ? "cube" : "book"} size={40} color={theme.colors.brandPrimary} />
+                {item.photos?.[0] ? (
+                  <Image source={{ uri: fileUrl(item.photos[0]) }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                ) : (
+                  <Ionicons name={item.listing_type === "service" ? "briefcase" : item.listing_type === "rental" ? "cube" : "book"} size={40} color={theme.colors.brandPrimary} />
+                )}
               </View>
               <View style={{ padding: theme.spacing.md, gap: 4 }}>
                 <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
