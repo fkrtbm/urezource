@@ -1,0 +1,249 @@
+{
+  "app_name": "uRezource",
+  "personality": "4 Tactile / Playful",
+  "personality_one_liner": "An approachable, tactile, and optimistic marketplace that feels community-driven, empowering students without the coldness of corporate utilities.",
+  "color": {
+    "surface": "#FDFBF7",
+    "onSurface": "#1C1D1A",
+    "surfaceSecondary": "#F3EFEA",
+    "onSurfaceSecondary": "#383A35",
+    "surfaceTertiary": "#E7E1D8",
+    "onSurfaceTertiary": "#5C5E57",
+    "surfaceInverse": "#2B2D29",
+    "onSurfaceInverse": "#FDFBF7",
+    "brand": "#577A55",
+    "brandPrimary": "#577A55",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#EAB459",
+    "onBrandSecondary": "#1C1D1A",
+    "brandTertiary": "#DEE8DD",
+    "onBrandTertiary": "#324B30",
+    "success": "#448A54",
+    "onSuccess": "#FFFFFF",
+    "warning": "#D99C3B",
+    "onWarning": "#1C1D1A",
+    "error": "#D14949",
+    "onError": "#FFFFFF",
+    "border": "#E7E1D8",
+    "borderStrong": "#C2BDB5",
+    "divider": "#E7E1D8",
+    "dark_mode_overrides": {
+      "surface": "#1C1D1A",
+      "onSurface": "#FDFBF7",
+      "surfaceSecondary": "#272A26",
+      "onSurfaceSecondary": "#E7E1D8",
+      "surfaceTertiary": "#383A35",
+      "onSurfaceTertiary": "#C2BDB5",
+      "surfaceInverse": "#FDFBF7",
+      "onSurfaceInverse": "#1C1D1A",
+      "brand": "#749D72",
+      "brandPrimary": "#749D72",
+      "onBrandPrimary": "#101811",
+      "brandSecondary": "#F1C576",
+      "onBrandSecondary": "#1C1D1A",
+      "brandTertiary": "#2E402D",
+      "onBrandTertiary": "#B2D1B0",
+      "success": "#59B06C",
+      "onSuccess": "#101811",
+      "border": "#383A35",
+      "borderStrong": "#5C5E57",
+      "divider": "#383A35"
+    }
+  },
+  "typography": {
+    "displayFontFamily": "Figtree",
+    "textFontFamily": "Figtree",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Avoid tight spacing; use generous margins to make the interface feel touchable. Always align to the 4pt grid.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": 2,
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": "true",
+    "do's": [
+      "Use on bottom tab bar when content scrolls behind it",
+      "Use on sticky headers",
+      "Use on modal scrim entry/exit",
+      "Use on floating action buttons (FABs)"
+    ],
+    "dont's": [
+      "Never use on form fields or body text regions",
+      "Never use on every button or list row",
+      "Do not stack more than 2 blur surfaces per screen"
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Onboarding",
+      "purpose": "Guides the user smoothly into the app, defining their role and campus context.",
+      "states": {
+        "loading": "Centered spinner during auth verification.",
+        "empty": "Not applicable.",
+        "error": "Failed to fetch institutions - readable message + Retry button."
+      },
+      "layout": "Fullscreen views with staggered entrance animations. Single-select pattern for roles using large visual cards. Debounced searchable dropdown for Institution selector (Country/Province -> University), keeping the secondary selection disabled until the primary constraint is satisfied."
+    },
+    {
+      "name": "Home/Explore",
+      "purpose": "A goal-centric, gesture-friendly discovery feed for marketplace listings.",
+      "states": {
+        "loading": "Skeleton loaders matching the grid layout.",
+        "empty": "Clean minimal desk illustration with a CTA to browse guides or reset filters.",
+        "error": "Error message with a clear Retry button filling the screen."
+      },
+      "layout": "Three-layered hierarchy: 1) Utility Layer (Search, Location) pinned at the top. 2) Navigation Layer (Horizontal scrollable category chips/ribbon). 3) Discovery Layer (Pinterest-style grid of modular cards for listings). A prominent FAB for sellers to quickly post a listing."
+    },
+    {
+      "name": "Listing Detail",
+      "purpose": "Showcases the service/item with emphasis on trust, price, and clear booking actions.",
+      "states": {
+        "loading": "Skeleton UI over the image and text sections.",
+        "empty": "Listing not found illustration.",
+        "error": "Error message + Retry."
+      },
+      "layout": "Hero image at the top with a mandatory gradient-to-dark scrim. Content below flows in a single column with provider details and reviews. A sticky CTA button ('Book Now') fixed at the bottom inside a safe-area container, never obscured by scrolling content."
+    },
+    {
+      "name": "Bookings/Checkout",
+      "purpose": "A linear, step-by-step wizard to finalize booking and process payment seamlessly.",
+      "states": {
+        "loading": "Overlay spinner with 'Processing...' text.",
+        "empty": "No active bookings state with CTA 'Explore Services'.",
+        "error": "Payment failed toast with a Retry button."
+      },
+      "layout": "Bottom sheets used for secondary actions (Date/Time picker). Main screen displays an Order Summary card (total + platform fee). Linear flow to reduce cognitive load, ending with a sticky primary CTA at the bottom."
+    },
+    {
+      "name": "Provider Dashboard",
+      "purpose": "Empowers 'Rezourcing' users to manage their listings, bookings, and earnings.",
+      "states": {
+        "loading": "Skeleton loaders for stat cards and lists.",
+        "empty": "Empty state illustration + 'Create your first listing' CTA.",
+        "error": "Error message + Retry."
+      },
+      "layout": "Stacked modules displaying earnings/metrics prominently. Segmented control to toggle between 'Listings' and 'Bookings'. Clear visual grouping of cards with generous padding."
+    },
+    {
+      "name": "Messaging",
+      "purpose": "Facilitates real-time communication between service providers and seekers.",
+      "states": {
+        "loading": "Skeleton rows for threads.",
+        "empty": "Illustration of speech bubbles + 'No messages yet'.",
+        "error": "Connection error + Reconnect button."
+      },
+      "layout": "List view of active threads with avatars (real images or initials). Chat UI uses distinct message bubbles with clear timestamp metadata. KeyboardAvoidingView used to ensure the input field is always accessible."
+    },
+    {
+      "name": "Guides",
+      "purpose": "Community-driven feed of tutorials and student-created guides.",
+      "states": {
+        "loading": "Skeleton loader for the article feed.",
+        "empty": "Empty desk illustration + 'No guides published yet'.",
+        "error": "Failed to load feed + Retry."
+      },
+      "layout": "Single-column scrollable list of article cards. Each card has a cover image with a gradient scrim and a title overlaid. Pill-shaped tags indicate the guide's subject."
+    },
+    {
+      "name": "AI Request Matching",
+      "purpose": "Natural language search allowing students to find what they need conversationally.",
+      "states": {
+        "loading": "Pulsing animation or custom loading indicator.",
+        "empty": "Prompt suggestions to get started.",
+        "error": "Try again state."
+      },
+      "layout": "Chat-like interface or a large focused text area. Results populate dynamically in a grid below the search input, utilizing progressive disclosure."
+    },
+    {
+      "name": "Profile",
+      "purpose": "Manages user identity, settings, and the 'Role' toggle.",
+      "states": {
+        "loading": "Skeleton over profile info.",
+        "empty": "Not applicable.",
+        "error": "Failed to load profile + Retry."
+      },
+      "layout": "Cover banner at the top with a real image or abstract geometric shapes. Clear 'Role Toggle' (Seeker/Provider) switch. Settings rows use tinted icon containers."
+    }
+  ],
+  "images": {
+    "hero_campus": {
+      "url": "https://images.unsplash.com/photo-1562774053-701939374585?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NjZ8MHwxfHNlYXJjaHwxfHxjb2xsZWdlJTIwc3R1ZGVudHMlMjB1bml2ZXJzaXR5JTIwY2FtcHVzfGVufDB8fHx8MTc4NzA4MjI2Nnww&ixlib=rb-4.1.0&q=85",
+      "alt": "University campus building"
+    },
+    "hero_campus_students": {
+      "url": "https://images.unsplash.com/photo-1576495199011-eb94736d05d6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NjZ8MHwxfHNlYXJjaHwyfHxjb2xsZWdlJTIwc3R1ZGVudHMlMjB1bml2ZXJzaXR5JTIwY2FtcHVzfGVufDB8fHx8MTc4NzA4MjI2Nnww&ixlib=rb-4.1.0&q=85",
+      "alt": "Students walking on university campus"
+    },
+    "category_tutoring": {
+      "url": "https://images.unsplash.com/photo-1514369118554-e20d93546b30?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1Mjh8MHwxfHNlYXJjaHwyfHx0dXRvcmluZyUyMHRleHRib29rJTIwc3R1ZHklMjBndWlkZXxlbnwwfHx8fDE3ODcwODIyNjZ8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Student studying and writing on a book"
+    },
+    "category_moving": {
+      "url": "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwxfHxtb3ZpbmclMjBib3hlcyUyMGRvcm0lMjByb29tfGVufDB8fHx8MTc4NzA4MjI2Nnww&ixlib=rb-4.1.0&q=85",
+      "alt": "Dorm room bunk bed for moving services"
+    },
+    "abstract_banner": {
+      "url": "https://images.pexels.com/photos/12732215/pexels-photo-12732215.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Colorful 3D abstract geometric shapes"
+    },
+    "clean_desk_empty_state": {
+      "url": "https://images.unsplash.com/photo-1533090161767-e6ffed986c88?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzV8MHwxfHNlYXJjaHwxfHxjbGVhbiUyMG1pbmltYWwlMjBkZXNrJTIwZmxhdCUyMGxheXxlbnwwfHx8fDE3ODcwODIyNjZ8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Clean minimal desk flat lay with plant"
+    },
+    "abstract_logo_placeholder": {
+      "url": "https://images.pexels.com/photos/1337380/pexels-photo-1337380.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Modern typography for uRezource logo placeholder"
+    }
+  },
+  "haptics": {
+    "primary_button_press": "impactLight",
+    "role_selection_toggle": "impactMedium",
+    "tab_bar_navigation": "selection",
+    "listing_like_or_save": "impactLight",
+    "booking_confirmation": "notificationSuccess",
+    "error_state": "notificationError"
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the 'Tactile / Playful' personality guidelines: use generous padding, pill-shaped buttons, and rounded containers (radius lg/pill). Avoid sharp, brutalist edges.",
+    "Implement the Moss Green (`brand`) and Sunny Yellow (`brandSecondary`) palette precisely as defined. Absolutely no blues or purples are allowed in this project.",
+    "For the Home screen, adopt a Pinterest-style visual grid (masonry or modular cards) to facilitate a goal-centric, gesture-friendly discovery flow as identified during the research phase.",
+    "Ensure all primary actions (e.g., 'Book Now' on the Listing Detail screen, 'Checkout' on Bookings) use a sticky button pinned to the bottom of the screen with a glassmorphism background or solid container to prevent overlap with scrolling content.",
+    "Use a gradient scrim (transparent to ≥70% surfaceInverse) on any image that has text overlaid (such as Hero sections or Guide cards) to guarantee WCAG readability.",
+    "Implement a step-by-step wizard using bottom sheets for the checkout/booking flow to minimize cognitive load, matching Gen Z usage patterns.",
+    "Include the specified haptics for interactions like primary buttons, role toggles, and confirmations.",
+    "Always render Empty, Loading, and Error states for every data-fetching screen, filling the screen via flex: 1."
+  ]
+}

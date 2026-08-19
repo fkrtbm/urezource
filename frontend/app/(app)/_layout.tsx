@@ -1,0 +1,14 @@
+import { Stack } from "expo-router";
+export default function AppLayout() {
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="create-listing" options={{ presentation: "modal" }} />
+      <Stack.Screen name="ai-search" options={{ presentation: "modal" }} />
+      <Stack.Screen name="conversation/[id]" />
+      <Stack.Screen name="booking/[id]" />
+      <Stack.Screen name="settings" />
+      <Stack.Screen name="admin" />
+    </Stack>
+  );
+}
