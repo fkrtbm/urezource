@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, ScrollView, FlatList, Pressable, TextInput, ActivityIndicator, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,11 +22,23 @@ export default function Explore() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [user, setUser] = useState<any>(null);
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     authStore.getUser().then(setUser);
     api("/categories").then(setCats);
   }, []);
+
+  // Poll unread notif count every 15s while screen is active
+  useFocusEffect(useCallback(() => {
+    let alive = true;
+    const tick = async () => {
+      try { const r = await api("/notifications/unread-count"); if (alive) setUnread(r.count || 0); } catch {}
+    };
+    tick();
+    const t = setInterval(tick, 15000);
+    return () => { alive = false; clearInterval(t); };
+  }, []));
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +56,17 @@ export default function Explore() {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Wordmark size={24} />
           <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <Pressable testID="leaderboard-btn" onPress={() => router.push("/(app)/leaderboard")} style={styles.iconBtn}>
+              <Ionicons name="trophy" size={18} color={theme.colors.brandSecondary} />
+            </Pressable>
+            <Pressable testID="notifications-btn" onPress={() => router.push("/(app)/notifications")} style={styles.iconBtn}>
+              <Ionicons name="notifications" size={18} color={theme.colors.onSurface} />
+              {unread > 0 && (
+                <View style={styles.badge} testID="notif-badge">
+                  <Text style={styles.badgeCount}>{unread > 9 ? "9+" : unread}</Text>
+                </View>
+              )}
+            </Pressable>
             <Pressable testID="ai-search-btn" onPress={() => router.push("/(app)/ai-search")} style={styles.iconBtn}>
               <Ionicons name="sparkles" size={20} color={theme.colors.onSurface} />
             </Pressable>
@@ -119,7 +142,9 @@ export default function Explore() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.sm, backgroundColor: theme.colors.surface, gap: theme.spacing.sm },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.colors.surfaceSecondary, alignItems: "center", justifyContent: "center" },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.colors.surfaceSecondary, alignItems: "center", justifyContent: "center", position: "relative" },
+  badge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: theme.colors.error, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, borderWidth: 2, borderColor: theme.colors.surface },
+  badgeCount: { color: "#fff", fontSize: 10, fontWeight: "800" },
   badge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 4, backgroundColor: theme.colors.brandTertiary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: theme.radius.pill },
   badgeText: { fontSize: 11, fontWeight: "600", color: theme.colors.onBrandTertiary },
   searchRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, height: 50, marginTop: theme.spacing.sm },

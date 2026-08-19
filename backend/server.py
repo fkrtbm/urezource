@@ -140,6 +140,9 @@ class ProfileUpdateIn(BaseModel):
     bio: Optional[str] = None
     avatar_url: Optional[str] = None
     theme: Optional[Literal["light", "dark", "system"]] = None
+    notify_bookings: Optional[bool] = None
+    notify_messages: Optional[bool] = None
+    notify_marketing: Optional[bool] = None
 
 class ListingIn(BaseModel):
     title: str
@@ -194,6 +197,7 @@ async def startup():
     await db.listings.create_index([("status", 1), ("category_slug", 1)])
     await db.bookings.create_index([("customer_id", 1)])
     await db.messages.create_index([("conversation_id", 1), ("created_at", 1)])
+    await db.notifications.create_index([("user_id", 1), ("read", 1), ("created_at", -1)])
     await db.stripe_events.create_index("id", unique=True)
     await db.uploads.create_index("id", unique=True)
     await db.verify_codes.create_index("user_id", unique=True)
@@ -412,6 +416,26 @@ async def send_email(*, to: str, subject: str, html: str) -> Optional[str]:
     return resp.json().get("id")
 
 
+# --- Notification helper ---
+async def create_notification(*, user_id: str, kind: str, title: str, body: str, link: Optional[str] = None, meta: Optional[dict] = None) -> None:
+    """Create an in-app notification (respects user's notification preferences)."""
+    user = await db.users.find_one({"id": user_id})
+    if not user:
+        return
+    if kind == "booking" and not user.get("notify_bookings", True):
+        return
+    if kind == "message" and not user.get("notify_messages", True):
+        return
+    if kind == "marketing" and not user.get("notify_marketing", False):
+        return
+    doc = {
+        "id": make_id(), "user_id": user_id, "kind": kind, "title": title,
+        "body": body, "link": link, "meta": meta or {},
+        "read": False, "created_at": now(),
+    }
+    await db.notifications.insert_one(doc)
+
+
 # --- Routes: auth ---
 @api.post("/auth/signup")
 async def signup(body: SignupIn):
@@ -425,6 +449,7 @@ async def signup(body: SignupIn):
         "institution_id": None, "institution_name": None,
         "bio": "", "avatar_url": None, "theme": "system",
         "created_at": now(), "verified_school": False,
+        "notify_bookings": True, "notify_messages": True, "notify_marketing": False,
     }
     await db.users.insert_one(doc)
     return {"access_token": make_token(uid), "user": strip_id(dict(doc))}
@@ -584,6 +609,12 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
         "created_at": now(),
     }
     await db.bookings.insert_one(doc)
+    await create_notification(
+        user_id=listing["provider_id"], kind="booking",
+        title="New booking request",
+        body=f"{user['display_name']} wants to book \"{listing['title']}\"",
+        link=f"/(app)/booking/{bid}", meta={"booking_id": bid, "listing_id": body.listing_id},
+    )
     return strip_id(doc)
 
 @api.get("/bookings")
@@ -686,6 +717,13 @@ async def send_message(body: MessageIn, user: dict = Depends(get_current_user)):
         "created_at": now(), "read": False,
     }
     await db.messages.insert_one(msg)
+    await create_notification(
+        user_id=body.to_user_id, kind="message",
+        title=f"New message from {user['display_name']}",
+        body=body.text[:100],
+        link=f"/(app)/conversation/{conv['id']}",
+        meta={"conversation_id": conv["id"]},
+    )
     return strip_id(msg)
 
 @api.get("/conversations")
@@ -1145,6 +1183,89 @@ async def get_share_link(listing_id: str):
         raise HTTPException(404)
     url = f"{PUBLIC_APP_URL}/api/share/listing/{listing_id}"
     return {"url": url, "deep_link": f"{PUBLIC_APP_URL}/listing/{listing_id}"}
+
+
+# --- Notifications ---
+@api.get("/notifications")
+async def list_notifications(user: dict = Depends(get_current_user), limit: int = 50):
+    docs = await db.notifications.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(limit).to_list(limit)
+    return docs
+
+@api.get("/notifications/unread-count")
+async def unread_count(user: dict = Depends(get_current_user)):
+    n = await db.notifications.count_documents({"user_id": user["id"], "read": False})
+    return {"count": n}
+
+@api.post("/notifications/read-all")
+async def read_all(user: dict = Depends(get_current_user)):
+    await db.notifications.update_many({"user_id": user["id"], "read": False}, {"$set": {"read": True}})
+    return {"ok": True}
+
+@api.post("/notifications/{nid}/read")
+async def read_one(nid: str, user: dict = Depends(get_current_user)):
+    await db.notifications.update_one({"id": nid, "user_id": user["id"]}, {"$set": {"read": True}})
+    return {"ok": True}
+
+
+# --- Campus Leaderboard ---
+@api.get("/leaderboard")
+async def leaderboard(institution_id: str = "", limit: int = 20):
+    """Top providers, ranked by rating × log(review count)."""
+    match: dict = {"status": "active", "rating_count": {"$gt": 0}}
+    if institution_id:
+        match["institution_id"] = institution_id
+    pipeline = [
+        {"$match": match},
+        {"$group": {
+            "_id": "$provider_id",
+            "provider_name": {"$first": "$provider_name"},
+            "institution_id": {"$first": "$institution_id"},
+            "institution_name": {"$first": "$institution_name"},
+            "avg_rating": {"$avg": "$rating_avg"},
+            "total_reviews": {"$sum": "$rating_count"},
+            "listing_count": {"$sum": 1},
+        }},
+        {"$addFields": {
+            "score": {"$multiply": ["$avg_rating", {"$ln": {"$add": ["$total_reviews", 1]}}]},
+        }},
+        {"$sort": {"score": -1, "avg_rating": -1}},
+        {"$limit": limit},
+    ]
+    top = await db.listings.aggregate(pipeline).to_list(limit)
+    # enrich with user info (avatar, verified badge)
+    user_ids = [t["_id"] for t in top]
+    users = {u["id"]: u for u in await db.users.find({"id": {"$in": user_ids}}, {"_id": 0, "hashed_password": 0}).to_list(200)}
+    result = []
+    for i, t in enumerate(top):
+        u = users.get(t["_id"], {})
+        result.append({
+            "rank": i + 1,
+            "provider_id": t["_id"],
+            "provider_name": t["provider_name"],
+            "institution_id": t.get("institution_id"),
+            "institution_name": t.get("institution_name"),
+            "avatar_url": u.get("avatar_url"),
+            "verified_school": u.get("verified_school", False),
+            "avg_rating": round(t["avg_rating"], 2),
+            "total_reviews": t["total_reviews"],
+            "listing_count": t["listing_count"],
+            "score": round(t["score"], 3),
+        })
+    return result
+
+
+# --- Support (contact request) ---
+class SupportIn(BaseModel):
+    subject: str
+    message: str
+
+@api.post("/support")
+async def support(body: SupportIn, user: dict = Depends(get_current_user)):
+    doc = {"id": make_id(), "user_id": user["id"], "user_email": user["email"],
+           "subject": body.subject, "message": body.message,
+           "status": "open", "created_at": now()}
+    await db.support_tickets.insert_one(doc)
+    return {"ok": True, "id": doc["id"]}
 
 
 # --- Admin ---

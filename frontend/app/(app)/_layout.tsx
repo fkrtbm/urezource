@@ -9,6 +9,8 @@ export default function AppLayout() {
       <Stack.Screen name="booking/[id]" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="admin" />
+      <Stack.Screen name="notifications" />
+      <Stack.Screen name="leaderboard" />
     </Stack>
   );
 }

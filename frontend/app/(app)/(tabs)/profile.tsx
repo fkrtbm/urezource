@@ -215,6 +215,14 @@ export default function Profile() {
           </Pressable>
         )}
 
+        <Pressable testID="leaderboard-profile-btn" onPress={() => router.push("/(app)/leaderboard")} style={styles.settingsRow}>
+          <View style={[styles.settingsIcon, { backgroundColor: "#FFF1D6" }]}>
+            <Ionicons name="trophy" size={18} color={theme.colors.brandSecondary} />
+          </View>
+          <Text style={styles.settingsLabel}>Campus Leaderboard</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+        </Pressable>
+
         <Pressable testID="settings-btn" onPress={() => router.push("/(app)/settings")} style={styles.settingsRow}>
           <View style={styles.settingsIcon}><Ionicons name="settings" size={18} color={theme.colors.onSurface} /></View>
           <Text style={styles.settingsLabel}>Settings</Text>
