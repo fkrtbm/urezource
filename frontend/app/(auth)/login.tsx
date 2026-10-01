@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { theme } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { registerForPush } from "@/src/push";
 
 export default function Login() {
   const router = useRouter();
@@ -22,6 +23,7 @@ export default function Login() {
       const data = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
       await authStore.saveToken(data.access_token);
       await authStore.saveUser(data.user);
+      registerForPush();
       if (!data.user.institution_id) router.replace("/(auth)/institution");
       else router.replace("/(app)/(tabs)/explore");
     } catch (e: any) { setErr(e.message); }

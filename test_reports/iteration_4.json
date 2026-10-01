@@ -1,0 +1,57 @@
+{
+  "summary": "Iteration 4 (Group Guides UI + dark-mode audit) verified end-to-end. Backend: 14/14 new iter4 pytest cases pass + 52/52 regression (iter1+iter2+iter3) = 66/66 total pass. Frontend Expo web preview at 390x844: Maya can create a group guide with Liam (invalid email -> guide-error, chip appears, publish -> lands on guide-detail-screen with GROUP GUIDE badge, 'By Maya Chen, Liam Patel' byline, avatar stack, co-author-manage card with detail-co-email + detail-add-co + co-remove-<id>, web confirm() dialog auto-accepted). Guides list shows GROUP pill + avatar stack and tapping guide-<id> opens detail; guide-back returns to list. As Liam (co-author): sees co-author-manage with only his own co-remove-<id> and NO add input (correct). As Sara (unrelated): no co-author-manage card at all (correct). Dark-mode headers on notifications, leaderboard, ai-search, create-listing, settings all render readable (light-on-dark); floating glass tab bar never covers the last list item (contentContainerStyle paddingBottom:120 verified: tabTop=766 vs lastCardBottom=724 on explore/guides, 42px gap). ONE behaviour finding: co-author notifications use kind='marketing' which is suppressed by the default notify_marketing=False preference, so Liam does NOT receive the add-co-author notification unless he opts in; test enables it to confirm the notif pipeline works, then restores.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/guides and POST /api/guides/{id}/co-authors", "issue": "create_notification() for co-author add uses kind='marketing', which is gated by user.notify_marketing (default False on seeded demo users). Result: Liam will NOT receive the 'you were added as co-author' notification by default — only users who have opted into marketing get it. This is a product bug: being added as co-author is an activity/collaboration event, not marketing. Suggest: introduce a new kind='activity' (always on, or gated by notify_bookings), or hard-send without pref gating for co-author events. Verified in test: adding liam while notify_marketing=False produces no notif; after PATCH notify_marketing=true the notif arrives."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "guides tab", "issues": ["Floating tab bar does not overlap last card: paddingBottom:120 on FlatList content keeps last guide-<id> bottom at ~724 vs tab top at 766 (42px gap). Also verified on explore."]},
+      {"screen": "guide detail", "issues": ["GROUP GUIDE badge, avatar stack (Maya+Liam initials), byline, tags, and co-author manage card render cleanly on dark bg. Co-author remove button has 44x44 touch area via hitSlop=8 on 22-size icon."]},
+      {"screen": "create-guide modal", "issues": ["Email chip with close icon has 36px pill height; add button (54x54) is above touch-target minimum. Invalid email path shows guide-error inline."]},
+      {"screen": "dark headers", "issues": ["All audited headers (notifications/leaderboard/ai-search/create-listing/settings/admin/conversation) render in theme.colors.onSurface or onSurfaceSecondary on surface bg — no black-on-black visible in screenshots. (Automated contrast scan surfaced rgba(0,0,0,0) alpha=0 on wrapper divs — false positive, visible text is white/light.)"]}
+    ],
+    "react_native_issues": [
+      {"component": "shadow* style props (react-native-web)", "issue": "New warning in iter4: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' Fires on login/explore load. Likely coming from a Shadow helper or the floating tab bar glass effect introduced this iteration. Reference: console logs on login navigation; search for shadowColor/shadowOffset/shadowOpacity/shadowRadius in frontend/src and tab bar component."},
+      {"component": "pointerEvents prop (react-native-web)", "issue": "Carried over from iter2/iter3: 'props.pointerEvents is deprecated. Use style.pointerEvents' — non-blocking, likely from @expo/vector-icons or gesture-handler."},
+      {"component": "expo-notifications on web", "issue": "Warning '[expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.' — expected since push is native-only (skipped per review request). No action needed."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration4_features.py",
+    "/app/backend/tests/test_iteration3_features.py",
+    "/app/backend/tests/test_iteration2_features.py",
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/iter4_results.xml",
+    "/app/test_reports/pytest/iter4_full.xml"
+  ],
+  "action_items": [
+    "MEDIUM (product bug): Change co-author notifications in POST /api/guides (line 830) and POST /api/guides/{id}/co-authors (line 858) from kind='marketing' to a non-marketing kind (either 'booking' so it's gated by notify_bookings which defaults ON, or introduce a new 'activity' kind that's always on). Current behaviour: Liam does not see the 'added as co-author' notif unless he has opted into marketing — defeats the collaboration UX.",
+    "LOW: Investigate and migrate 'shadow*' style props to 'boxShadow' in the new floating glass tab bar (and any new iter4 shadowed cards). Likely in frontend/app/(app)/(tabs)/_layout.tsx or shadow helper.",
+    "LOW (carried over): props.pointerEvents deprecation — track to source dependency.",
+    "LOW: server.py is now 1445 lines (up from 1313 in iter3, 1180 in iter2) — well past 700 threshold. Router split (auth, listings, bookings, notifications, leaderboard, guides, uploads, verify, share, admin, support) would help maintenance."
+  ],
+  "critical_code_review_comments": [
+    "POST /api/guides correctly resolves co_author_emails to {id, email, display_name, avatar_url} and silently drops unknown emails — frontend compensates by passing the 'missing' count via router params to show a notice on guide detail. Nice UX.",
+    "POST /api/guides/{id}/co-authors is correctly guarded by author_id check (403 non-author), own-email (400), existing user lookup (404), and duplicate detection (409). All four edge cases verified by tests.",
+    "DELETE /api/guides/{id}/co-authors/{co_id} allows either primary author OR the co-author themselves to remove (self-leave). Non-author / non-self returns 403. Verified by tests.",
+    "GET /api/guides/{id} atomically $incs views — verified by test (two consecutive GETs produce v2==v1+1).",
+    "Frontend guide/[id].tsx correctly computes isAuthor and isCoAuthor from `me` + guide payload. Add input is gated by isAuthor only; remove button on each row is gated by (isAuthor OR co.id === me.id). Verified across 3 personas.",
+    "Frontend create-guide.tsx has sensible UX: email RE validation + chip list + onSubmitEditing hook; publishes with POST /api/guides and routes to /(app)/guide/[id] with ?missing=N for unresolved emails.",
+    "Avatars.tsx renders stacked avatars correctly on both the guide card and detail page.",
+    "test_result.md note about 'Fixed missing text colors (dark mode) on headers in admin, ai-search, conversation, leaderboard, notifications, settings, create-listing, listing detail' — visually verified on 5 of 8 screens with screenshots; headers are readable."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration4_features.py (new — 14 tests, 14 pass serially)"
+  ],
+  "success_rate": {"backend": "100% (14/14 new iter4 + 52/52 regression = 66/66 pytest cases pass)", "frontend": "100% of requested flows verified (create group guide, invalid email path, chip, publish, detail, GROUP badge, avatars, byline, co-author manage with add/remove, back nav, cross-persona visibility for maya/liam/sara, floating tab bar does not overlap last list item)"},
+  "seed_data_creation": "Tests created ephemeral group guides prefixed 'TEST_iter4' (one 'TEST_iter4 Group Guide' via pytest, one 'TEST_iter4 UI Group Guide' via Playwright). Both persist in db.guides collection but are visually indistinguishable harmless rows. Recommend a periodic cleanup of TEST_-prefixed guides and bookings (also carried from iter3). No destructive mutations.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend base: https://student-marketplace-81.preview.emergentagent.com. Run iter4 pytest serially (-n0) — same parallel-worker-state issue as iter3 (TestGroupGuideCreate.guide_id lives in gw0; parallel workers see None → 422 on all mutations). The co-author notification test currently works-around the marketing-pref gate by toggling notify_marketing on Liam; if main agent fixes the kind='marketing' → kind='booking'/activity bug, update the test to NOT toggle the pref and just verify the notification is present. Frontend login flow: welcome -> welcome-login-link -> login-screen; demo users prefilled on login screen. All iter4 frontend testIDs: new-guide-btn, create-guide-screen, create-guide-close, guide-title, guide-body, guide-tags, guide-co-email, guide-add-co, co-chip-<email>, guide-error, guide-submit-btn, guide-detail-screen, guide-detail-title, guide-detail-body, guide-back, co-author-manage, co-row-<id>, co-remove-<id>, detail-co-email, detail-add-co, co-error, guide-<id> (list card).",
+  "rca_of_issue": "Co-author notification gating bug RCA: In /app/backend/server.py line 830 (create_guide) and line 858 (add_co_author), create_notification() is called with kind='marketing'. The create_notification() helper (line 427, specifically line 438) short-circuits with `if kind == 'marketing' and not user.get('notify_marketing', False): return`. The default seeded value for notify_marketing is False (line 491). Reproduction: 1) login maya 2) POST /api/guides {title, body, co_author_emails:['liam@urezource.ca']} 3) login liam 4) GET /api/notifications — expected: 1+ notif referencing the new guide; actual: 0 notifs. Mitigation: change kind='marketing' to kind='booking' (which defaults ON via notify_bookings=True) on both line 831 and line 859, OR add a new kind='activity' with always-send semantics. The notification payload (title, body, link, meta) itself is correct."
+}

@@ -69,7 +69,7 @@ export default function Conversation() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md, padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
-  title: { fontSize: 18, fontWeight: "700" },
+  title: { fontSize: 18, fontWeight: "700", color: theme.colors.onSurface },
   bubble: { maxWidth: "78%", padding: theme.spacing.md, borderRadius: theme.radius.lg },
   mine: { alignSelf: "flex-end", backgroundColor: theme.colors.brandPrimary },
   theirs: { alignSelf: "flex-start", backgroundColor: theme.colors.surfaceSecondary },

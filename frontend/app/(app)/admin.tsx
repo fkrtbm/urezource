@@ -89,7 +89,7 @@ export default function Admin() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
-  title: { fontSize: 18, fontWeight: "800" },
+  title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: theme.spacing.sm },
   statCard: { flexGrow: 1, minWidth: "30%", padding: theme.spacing.md, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.md },
   statVal: { fontSize: 26, fontWeight: "800", color: theme.colors.brandPrimary },

@@ -4,6 +4,8 @@ export default function AppLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="create-listing" options={{ presentation: "modal" }} />
+      <Stack.Screen name="create-guide" options={{ presentation: "modal" }} />
+      <Stack.Screen name="guide/[id]" />
       <Stack.Screen name="ai-search" options={{ presentation: "modal" }} />
       <Stack.Screen name="conversation/[id]" />
       <Stack.Screen name="booking/[id]" />

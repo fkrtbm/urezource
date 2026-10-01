@@ -99,7 +99,7 @@ export default function Leaderboard() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
-  title: { fontSize: 18, fontWeight: "800" },
+  title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
   heroCard: { alignItems: "center", padding: theme.spacing.lg, margin: theme.spacing.lg, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.lg, gap: theme.spacing.xs },
   heroTitle: { fontSize: 20, fontWeight: "800", color: theme.colors.onSurface, marginTop: theme.spacing.xs },
   heroSub: { fontSize: 13, color: theme.colors.onSurfaceSecondary, textAlign: "center" },

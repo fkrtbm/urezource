@@ -102,7 +102,7 @@ export default function AISearch() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
-  title: { fontSize: 18, fontWeight: "800" },
+  title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
   hero: { alignItems: "center", padding: theme.spacing.lg, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.lg, gap: theme.spacing.sm },
   heroTitle: { fontSize: 20, fontWeight: "800", color: theme.colors.onSurface },
   heroSub: { fontSize: 13, color: theme.colors.onSurfaceSecondary, textAlign: "center" },
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   parsedTitle: { fontSize: 13, fontWeight: "800", color: theme.colors.onSurfaceSecondary, marginBottom: 4 },
   parsedText: { fontSize: 13, color: theme.colors.onSurface },
   noMatch: { alignItems: "center", padding: theme.spacing.xl, gap: theme.spacing.sm },
-  noMatchTitle: { fontSize: 18, fontWeight: "700" },
+  noMatchTitle: { fontSize: 18, fontWeight: "700", color: theme.colors.onSurface },
   noMatchSub: { fontSize: 13, color: theme.colors.onSurfaceSecondary, textAlign: "center" },
   match: { flexDirection: "row", alignItems: "center", padding: theme.spacing.md, backgroundColor: theme.colors.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.colors.border },
   matchTitle: { fontSize: 14, fontWeight: "700", color: theme.colors.onSurface },

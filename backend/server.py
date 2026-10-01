@@ -53,6 +53,8 @@ STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 PUBLIC_APP_URL = os.environ.get("PUBLIC_APP_URL", "")
 APP_NAME = os.environ.get("APP_NAME", "urezource")
+EMERGENT_PUSH_KEY = os.environ.get("EMERGENT_PUSH_KEY", "placeholder")
+PUSH_BASE_URL = "https://integrations.emergentagent.com"
 
 # Email proxy is a constant per playbook.
 EMAIL_BASE_URL = "https://integrations.emergentagent.com"
@@ -179,6 +181,11 @@ class GuideIn(BaseModel):
     tags: List[str] = []
     cover_url: Optional[str] = None
     category_slug: Optional[str] = None
+    co_author_emails: List[EmailStr] = []
+
+class GuideInviteIn(BaseModel):
+    guide_id: str
+    email: EmailStr
 
 class AIRequestIn(BaseModel):
     query: str
@@ -418,7 +425,9 @@ async def send_email(*, to: str, subject: str, html: str) -> Optional[str]:
 
 # --- Notification helper ---
 async def create_notification(*, user_id: str, kind: str, title: str, body: str, link: Optional[str] = None, meta: Optional[dict] = None) -> None:
-    """Create an in-app notification (respects user's notification preferences)."""
+    """Create an in-app notification (respects user's notification preferences).
+    Also fires a push notification (if EMERGENT_PUSH_KEY is set to a real value).
+    """
     user = await db.users.find_one({"id": user_id})
     if not user:
         return
@@ -434,6 +443,36 @@ async def create_notification(*, user_id: str, kind: str, title: str, body: str,
         "read": False, "created_at": now(),
     }
     await db.notifications.insert_one(doc)
+    # Fire-and-forget push notification (non-blocking)
+    try:
+        await send_push([user_id], {
+            "title": title, "message": body,
+            "action_url": link or "/",
+        })
+    except Exception as e:
+        logger.warning(f"push send failed (non-blocking): {e}")
+
+
+async def send_push(recipients: List[str], data: dict) -> None:
+    """Send push via Emergent managed relay. Silently no-ops when key is placeholder or in preview."""
+    if not recipients:
+        return
+    if not EMERGENT_PUSH_KEY or EMERGENT_PUSH_KEY == "placeholder":
+        return  # dormant until deploy replaces key
+    if "title" not in data or "message" not in data:
+        return
+    payload = {"recipients": recipients[:100], "data": data}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{PUSH_BASE_URL}/api/v1/push/trigger",
+                headers={"X-Push-Key": EMERGENT_PUSH_KEY},
+                json=payload,
+            )
+        if resp.status_code >= 400:
+            logger.warning(f"push send returned {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        logger.warning(f"push relay error: {e}")
 
 
 # --- Routes: auth ---
@@ -766,14 +805,75 @@ async def get_guide(guide_id: str):
 
 @api.post("/guides")
 async def create_guide(body: GuideIn, user: dict = Depends(get_current_user)):
+    # Resolve co-author emails to user IDs (must be existing users)
+    co_authors = []
+    for e in (body.co_author_emails or []):
+        em = str(e).lower().strip()
+        if em == user["email"]:
+            continue
+        co = await db.users.find_one({"email": em})
+        if co:
+            co_authors.append({"id": co["id"], "email": co["email"], "display_name": co["display_name"], "avatar_url": co.get("avatar_url")})
+    guide_data = body.model_dump()
+    guide_data.pop("co_author_emails", None)
     doc = {
         "id": make_id(), "author_id": user["id"], "author_name": user["display_name"],
+        "author_avatar_url": user.get("avatar_url"),
+        "co_authors": co_authors,
         "institution_id": user.get("institution_id"), "institution_name": user.get("institution_name"),
-        **body.model_dump(),
+        **guide_data,
         "status": "published", "views": 0, "bookmarks": 0, "created_at": now(),
     }
     await db.guides.insert_one(doc)
+    # Notify co-authors
+    for co in co_authors:
+        await create_notification(
+            user_id=co["id"], kind="guide",
+            title=f"{user['display_name']} added you as co-author",
+            body=f'"{body.title}" — you both get credit on uRezource.',
+            link=f"/(app)/guide/{doc['id']}",
+            meta={"guide_id": doc["id"]},
+        )
     return strip_id(doc)
+
+@api.post("/guides/{guide_id}/co-authors")
+async def add_co_author(guide_id: str, body: GuideInviteIn, user: dict = Depends(get_current_user)):
+    guide = await db.guides.find_one({"id": guide_id})
+    if not guide:
+        raise HTTPException(404)
+    if guide["author_id"] != user["id"]:
+        raise HTTPException(403, "Only the primary author can add co-authors")
+    em = str(body.email).lower().strip()
+    if em == user["email"]:
+        raise HTTPException(400, "You are already the author")
+    co = await db.users.find_one({"email": em})
+    if not co:
+        raise HTTPException(404, "No uRezource user with that email")
+    existing = guide.get("co_authors", []) or []
+    if any(c["id"] == co["id"] for c in existing):
+        raise HTTPException(409, "Already a co-author")
+    new_co = {"id": co["id"], "email": co["email"], "display_name": co["display_name"], "avatar_url": co.get("avatar_url")}
+    existing.append(new_co)
+    await db.guides.update_one({"id": guide_id}, {"$set": {"co_authors": existing}})
+    await create_notification(
+        user_id=co["id"], kind="guide",
+        title=f"{user['display_name']} added you as co-author",
+        body=f'"{guide["title"]}" — you both get credit.',
+        link=f"/(app)/guide/{guide_id}",
+        meta={"guide_id": guide_id},
+    )
+    return {"ok": True, "co_authors": existing}
+
+@api.delete("/guides/{guide_id}/co-authors/{co_id}")
+async def remove_co_author(guide_id: str, co_id: str, user: dict = Depends(get_current_user)):
+    guide = await db.guides.find_one({"id": guide_id})
+    if not guide:
+        raise HTTPException(404)
+    if guide["author_id"] != user["id"] and co_id != user["id"]:
+        raise HTTPException(403)
+    remaining = [c for c in (guide.get("co_authors") or []) if c["id"] != co_id]
+    await db.guides.update_one({"id": guide_id}, {"$set": {"co_authors": remaining}})
+    return {"ok": True, "co_authors": remaining}
 
 
 # --- Reports ---
@@ -1266,6 +1366,38 @@ async def support(body: SupportIn, user: dict = Depends(get_current_user)):
            "status": "open", "created_at": now()}
     await db.support_tickets.insert_one(doc)
     return {"ok": True, "id": doc["id"]}
+
+
+# --- Push registration ---
+class RegisterPushIn(BaseModel):
+    user_id: str
+    platform: str
+    device_token: str
+
+@api.post("/register-push", status_code=201)
+async def register_push(body: RegisterPushIn, user: dict = Depends(get_current_user)):
+    if body.user_id != user["id"]:
+        raise HTTPException(403, "user_id mismatch")
+    # Store device token locally for reference
+    await db.push_tokens.update_one(
+        {"user_id": user["id"], "device_token": body.device_token},
+        {"$set": {"user_id": user["id"], "platform": body.platform, "device_token": body.device_token, "updated_at": now()}},
+        upsert=True,
+    )
+    # Relay to Emergent push service (SuprSend) — silently no-ops until deployed
+    if EMERGENT_PUSH_KEY and EMERGENT_PUSH_KEY != "placeholder":
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(
+                    f"{PUSH_BASE_URL}/api/v1/push/users/register",
+                    headers={"X-Push-Key": EMERGENT_PUSH_KEY},
+                    json={"user_id": body.user_id, "platform": body.platform, "device_token": body.device_token},
+                )
+                if resp.status_code >= 400:
+                    logger.warning(f"push register upstream {resp.status_code}: {resp.text[:200]}")
+        except Exception as e:
+            logger.warning(f"push register relay error: {e}")
+    return {"status": "registered"}
 
 
 # --- Admin ---

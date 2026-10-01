@@ -11,8 +11,10 @@ uRezource is a trusted student marketplace for post-secondary students in Canada
 - Backend: FastAPI + MongoDB
 - Auth: JWT + Argon2 password hashing (email/password)
 - LLM: Emergent Universal Key with GPT-5.4-mini for AI request parsing
-- Payments: Stripe scaffolded (mock endpoint for now — real Stripe keys can be plugged in)
-- Storage: base64/URL — Emergent Object Storage can be wired for uploads
+- Payments: Stripe Connect (test keys, destination charges, 20% platform fee)
+- Storage: Emergent Managed Object Storage for photo uploads
+- Email: Emergent Resend (verified-student badge)
+- Push: Emergent Push (native build only; EMERGENT_PUSH_KEY stays "placeholder" until deploy)
 
 ## Data Model (MongoDB)
 User, Institution, Category, Listing, Booking, Conversation, Message, Review, Guide, Favorite, Report, AIRequest.
@@ -26,8 +28,16 @@ User, Institution, Category, Listing, Booking, Conversation, Message, Review, Gu
 6. Provider Dashboard: view my listings from profile
 7. Admin: stats, reports, users, unmatched AI demand
 
+8. Guides: free student-written guides; **Group Guides** — primary author adds co-authors by email (create-guide modal, guide/[id] detail with add/remove, avatar stacks + GROUP badge in list); co-authors get a `guide` notification
+9. In-app notifications, settings toggles, campus leaderboard, admin dashboard
+
 ## Design
-Tactile/playful personality, Moss Green (#577A55) + Sunny Yellow (#EAB459) palette, pill buttons, generous padding.
+iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), floating pill glass tab bar (expo-blur), pill buttons, generous padding. All colors from `src/theme.ts`.
+
+## Status (Iteration 4)
+- Group Guides UI complete & tested (backend 66/66, frontend flows verified)
+- Dark-mode text-color audit done
+- Push registration wired at login + onboarding; requires native build via Publish + google-services.json
 
 ## Seeded Data
 - 80+ Canadian post-secondary institutions across all provinces

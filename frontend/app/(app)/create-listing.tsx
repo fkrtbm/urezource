@@ -108,7 +108,7 @@ export default function CreateListing() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
-  title: { fontSize: 18, fontWeight: "800" },
+  title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
   label: { fontSize: 13, fontWeight: "700", color: theme.colors.onSurfaceSecondary, marginTop: theme.spacing.sm },
   input: { height: 54, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: theme.spacing.lg, fontSize: 15, color: theme.colors.onSurface },
   thumb: { width: 84, height: 84, borderRadius: theme.radius.md },

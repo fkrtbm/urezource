@@ -105,7 +105,7 @@ export default function ListingDetail() {
             {listing.rating_count > 0 && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                 <Ionicons name="star" size={14} color={theme.colors.brandSecondary} />
-                <Text>{listing.rating_avg.toFixed(1)} · {listing.rating_count} reviews</Text>
+                <Text style={{ color: theme.colors.onSurfaceSecondary }}>{listing.rating_avg.toFixed(1)} · {listing.rating_count} reviews</Text>
               </View>
             )}
           </View>
@@ -169,13 +169,13 @@ const styles = StyleSheet.create({
   providerRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md, padding: theme.spacing.md, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
   avatarText: { color: "#fff", fontWeight: "800", fontSize: 18 },
-  provName: { fontWeight: "700", fontSize: 15 },
+  provName: { fontWeight: "700", fontSize: 15, color: theme.colors.onSurface },
   provMeta: { fontSize: 12, color: theme.colors.onSurfaceSecondary },
   section: { fontSize: 18, fontWeight: "700", color: theme.colors.onSurface, marginTop: theme.spacing.sm },
   body: { fontSize: 14, lineHeight: 22, color: theme.colors.onSurfaceSecondary },
   meta: { fontSize: 13, color: theme.colors.onSurfaceSecondary },
   summaryCard: { padding: theme.spacing.md, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.md, gap: theme.spacing.sm },
-  summaryTitle: { fontWeight: "700", marginBottom: theme.spacing.xs },
+  summaryTitle: { fontWeight: "700", marginBottom: theme.spacing.xs, color: theme.colors.onSurface },
   summaryRow: { flexDirection: "row", justifyContent: "space-between" },
   review: { padding: theme.spacing.md, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md, gap: 4 },
   reviewComment: { fontSize: 13, color: theme.colors.onSurfaceSecondary },

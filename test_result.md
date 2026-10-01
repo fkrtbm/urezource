@@ -101,3 +101,8 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+## Iteration 4 (main agent) — Group Guides UI + Dark mode audit
+- Added frontend: app/(app)/create-guide.tsx (modal; title/body/tags/co-author emails -> POST /api/guides), app/(app)/guide/[id].tsx (detail; author+co-author avatars; primary author can add via POST /api/guides/{id}/co-authors and remove via DELETE /api/guides/{id}/co-authors/{co_id}; co-author can remove self), src/Avatars.tsx, guides tab shows "+" (testID new-guide-btn), GROUP pill + avatar stacks, taps open detail.
+- Fixed missing text colors (dark mode) on headers in admin, ai-search, conversation, leaderboard, notifications, settings, create-listing, listing detail.
+- registerForPush now also called after onboarding institution step.
+- Needs testing: backend guides endpoints regression (create with co_author_emails, add/remove co-author, 403 non-author, 404 unknown email, 409 duplicate), plus full frontend flow above. Smoke-tested manually via screenshot: create -> detail works with maya adding liam.

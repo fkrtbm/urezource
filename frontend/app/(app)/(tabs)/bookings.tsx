@@ -35,7 +35,7 @@ export default function Bookings() {
         <FlatList
           data={items}
           keyExtractor={(x) => x.id}
-          contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: theme.spacing.xxxl }}
+          contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: 120 }}
           ListEmptyComponent={
             <View style={styles.empty} testID="bookings-empty">
               <Ionicons name="calendar-outline" size={60} color={theme.colors.brandPrimary} />

@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { theme } from "@/src/theme";
 import { Button, Chip } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { registerForPush } from "@/src/push";
 
 export default function InstitutionSelect() {
   const router = useRouter();
@@ -41,6 +42,7 @@ export default function InstitutionSelect() {
       const u = await api("/auth/me", { method: "PATCH", body: JSON.stringify({ institution_id: institutionId }) });
       await authStore.saveUser(u);
     } else { return; }
+    registerForPush();
     router.replace("/(app)/(tabs)/explore");
   };
 

@@ -1,9 +1,10 @@
 import { View, Text, StyleSheet, ScrollView, FlatList, Pressable, TextInput, ActivityIndicator, RefreshControl } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 
 import { theme } from "@/src/theme";
 import { Chip, Wordmark } from "@/src/ui";
@@ -109,7 +110,7 @@ export default function Explore() {
           keyExtractor={(x) => x.id}
           numColumns={2}
           columnWrapperStyle={{ gap: theme.spacing.md, paddingHorizontal: theme.spacing.lg }}
-          contentContainerStyle={{ gap: theme.spacing.md, paddingTop: theme.spacing.md, paddingBottom: theme.spacing.xxxl }}
+          contentContainerStyle={{ gap: theme.spacing.md, paddingTop: theme.spacing.md, paddingBottom: 120 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={theme.colors.brandPrimary} />}
           renderItem={({ item, index }) => (
             <Pressable testID={`listing-card-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={[styles.card, { minHeight: 200 + (index % 3) * 40 }]}>

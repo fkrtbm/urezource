@@ -1,29 +1,90 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import * as Notifications from "expo-notifications";
+import * as Linking from "expo-linking";
 import { useEffect } from "react";
-import { LogBox, StatusBar } from "react-native";
+import { LogBox, Platform, StatusBar } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
+import { theme } from "@/src/theme";
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();
 
+// Foreground push handler — MODULE SCOPE (per push playbook)
+if (Platform.OS !== "web") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
+
+// Android channel — MODULE SCOPE
+if (Platform.OS === "android") {
+  Notifications.setNotificationChannelAsync("default", {
+    name: "Default",
+    importance: Notifications.AndroidImportance.MAX,
+    sound: "default",
+  }).catch(() => {});
+}
+
 export default function RootLayout() {
   const [loaded, error] = useIconFonts();
+  const router = useRouter();
+
+  useEffect(() => { if (loaded || error) SplashScreen.hideAsync(); }, [loaded, error]);
 
   useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    if (Platform.OS === "web") return;
+
+    const tapSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = (response.notification.request.content.data || {}) as any;
+      const url = data.deeplink || data.action_url;
+      if (!url) return;
+      if (url.startsWith("http")) Linking.openURL(url);
+      else router.push(url as any);
+    });
+
+    Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (!response) return;
+      const data = (response.notification.request.content.data || {}) as any;
+      const url = data.deeplink || data.action_url;
+      if (url) {
+        if (url.startsWith("http")) Linking.openURL(url);
+        else router.push(url as any);
+      }
+    }).catch(() => {});
+
+    // Weekly nudge for denied permissions
+    (async () => {
+      try {
+        const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+        if (status !== "denied" || canAskAgain) return;
+        const lastNudge = await AsyncStorage.getItem("pushNudgeAt");
+        const oneWeek = 7 * 24 * 60 * 60 * 1000;
+        if (lastNudge && Date.now() - Number(lastNudge) <= oneWeek) return;
+        await AsyncStorage.setItem("pushNudgeAt", String(Date.now()));
+      } catch {}
+    })();
+
+    return () => { tapSub.remove(); };
+  }, [router]);
 
   if (!loaded && !error) return null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <SafeAreaProvider>
-        <StatusBar barStyle="dark-content" backgroundColor="#FDFBF7" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#FDFBF7" } }}>
+        <StatusBar barStyle="light-content" backgroundColor={theme.colors.surface} />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.surface } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(app)" />

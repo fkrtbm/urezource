@@ -33,7 +33,7 @@ export default function Messages() {
         <FlatList
           data={items}
           keyExtractor={(x) => x.id}
-          contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.sm, paddingBottom: theme.spacing.xxxl }}
+          contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.sm, paddingBottom: 120 }}
           ListEmptyComponent={
             <View style={styles.empty} testID="messages-empty">
               <Ionicons name="chatbubbles-outline" size={60} color={theme.colors.brandPrimary} />

@@ -94,7 +94,7 @@ export default function Profile() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="profile-screen">
-      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg, paddingBottom: theme.spacing.xxxl }}>
+      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg, paddingBottom: 120 }}>
         <View style={styles.banner}>
           <Pressable onPress={changeAvatar} testID="change-avatar-btn" style={styles.avatarLg}>
             {user.avatar_url ? (

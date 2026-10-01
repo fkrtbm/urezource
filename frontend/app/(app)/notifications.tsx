@@ -15,6 +15,7 @@ const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   booking: "calendar",
   message: "chatbubble",
   marketing: "megaphone",
+  guide: "people",
 };
 
 export default function Notifications() {
@@ -84,7 +85,7 @@ export default function Notifications() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
-  title: { fontSize: 18, fontWeight: "800" },
+  title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
   row: { flexDirection: "row", alignItems: "flex-start", padding: theme.spacing.md, backgroundColor: theme.colors.surface, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, gap: theme.spacing.md },
   rowUnread: { backgroundColor: theme.colors.brandTertiary, borderColor: theme.colors.brandPrimary },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },

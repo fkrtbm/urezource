@@ -1,5 +1,6 @@
 import React from "react";
-import { View, StyleSheet, Pressable, Text, ViewStyle, StyleProp, ActivityIndicator } from "react-native";
+import { View, StyleSheet, Pressable, Text, ViewStyle, StyleProp, ActivityIndicator, Platform } from "react-native";
+import { BlurView } from "expo-blur";
 import { theme } from "./theme";
 
 export function Button({
@@ -25,7 +26,7 @@ export function Button({
       disabled={disabled || loading}
       style={({ pressed }) => [
         styles.btn,
-        { backgroundColor: bg, borderColor: border, borderWidth: variant === "outline" ? 1.5 : 0, opacity: disabled ? 0.5 : pressed ? 0.85 : 1 },
+        { backgroundColor: bg, borderColor: border, borderWidth: variant === "outline" ? 1 : 0, opacity: disabled ? 0.4 : pressed ? 0.85 : 1 },
         style,
       ]}
     >
@@ -45,9 +46,9 @@ export function Chip({
     <Pressable
       testID={testID}
       onPress={onPress}
-      style={[styles.chip, active && { backgroundColor: theme.colors.onSurface, borderColor: theme.colors.onSurface }]}
+      style={[styles.chip, active && { backgroundColor: theme.colors.brandPrimary, borderColor: theme.colors.brandPrimary }]}
     >
-      <Text style={[styles.chipText, active && { color: theme.colors.surface }]}>{label}</Text>
+      <Text style={[styles.chipText, active && { color: theme.colors.onBrandPrimary }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -60,18 +61,26 @@ export function Wordmark({ size = 28, color = theme.colors.onSurface }: { size?:
   );
 }
 
+export function GlassBar({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <BlurView intensity={70} tint="dark" style={[styles.glassBar, style]}>
+      {children}
+    </BlurView>
+  );
+}
+
 const styles = StyleSheet.create({
   btn: {
-    height: 52,
+    height: 54,
     borderRadius: theme.radius.pill,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: theme.spacing.xl,
     flexShrink: 0,
   },
-  btnText: { fontSize: 16, fontWeight: "700" },
+  btnText: { fontSize: 16, fontWeight: "700", letterSpacing: -0.2 },
   card: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surfaceSecondary,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
@@ -81,7 +90,7 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: theme.spacing.lg,
     borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surfaceSecondary,
     borderWidth: 1,
     borderColor: theme.colors.border,
     alignItems: "center",
@@ -89,4 +98,11 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   chipText: { fontSize: 13, fontWeight: "600", color: theme.colors.onSurface },
+  glassBar: {
+    borderRadius: theme.radius.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.glassBorder,
+    overflow: "hidden",
+    backgroundColor: Platform.OS === "web" ? theme.colors.glassLight : "rgba(20,20,20,0.55)",
+  },
 });

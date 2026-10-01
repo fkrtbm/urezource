@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "frontend",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -22,7 +22,8 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.emergent.studentmarketplace.sy9vox",
-      "permissions": ["READ_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES"]
+      "permissions": ["READ_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES", "POST_NOTIFICATIONS"],
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "bundler": "metro",
@@ -44,6 +45,12 @@
         "expo-image-picker",
         {
           "photosPermission": "uRezource needs photos to attach to your listings"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#7BAF77"
         }
       ]
     ],

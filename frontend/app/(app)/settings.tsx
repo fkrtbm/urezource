@@ -266,7 +266,7 @@ Contact: privacy@urezource.example`;
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border, backgroundColor: theme.colors.surface },
-  title: { fontSize: 18, fontWeight: "800" },
+  title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
   sectionTitle: { fontSize: 17, fontWeight: "700", color: theme.colors.onSurface },
   sectionSub: { fontSize: 13, color: theme.colors.onSurfaceSecondary, marginTop: 4 },
   toggleRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md, paddingVertical: theme.spacing.md, borderTopWidth: 1, borderTopColor: theme.colors.border },
