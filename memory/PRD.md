@@ -53,3 +53,7 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - **Expo SDK 57** (RN 0.86, React 19.2); icons via @react-native-vector-icons/ionicons; expo-doctor 20/20
 - **EAS build fix**: `app.config.js` wires `google-services.json` only when present (deploy flow supplies it for push)
 - Store-readiness notes: push needs Firebase file via Publish flow; a hosted privacy-policy URL is needed for store metadata
+
+## Security audit (Iteration 7) — fixed
+- Regex search inputs escaped/capped (ReDoS), Verified Student badge only via school-email code, Stripe webhook requires signing secret (demo /pay disabled once real keys set), co-author emails hidden from everyone but the primary author, login brute-force guard + rate limits on credential endpoints, CORS allowlist. Audit verdict after fixes: pass (118 backend tests).
+- Remaining before store launch: set STRIPE_API_KEY/STRIPE_WEBHOOK_SECRET (live), hosted privacy-policy URL, Firebase file via Publish for push.

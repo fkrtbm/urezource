@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 
-from core import client
+from core import client, CORS_ORIGINS
 from seed import ensure_indexes, seed
 from routes import auth, listings, bookings, guides, messages, community, admin
 
@@ -41,6 +41,6 @@ async def root():
 
 app.include_router(api)
 app.add_middleware(
-    CORSMiddleware, allow_credentials=True, allow_origins=["*"],
-    allow_methods=["*"], allow_headers=["*"],
+    CORSMiddleware, allow_origins=CORS_ORIGINS, allow_origin_regex=r"https://.*\.emergentagent\.com",
+    allow_credentials=False, allow_methods=["*"], allow_headers=["*"],
 )

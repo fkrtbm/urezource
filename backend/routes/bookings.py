@@ -1,8 +1,6 @@
 """Bookings lifecycle + Stripe Connect (onboarding, checkout, refunds, webhook)."""
 from __future__ import annotations
 
-import json
-
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -67,7 +65,9 @@ async def get_booking(booking_id: str, user: dict = Depends(get_current_user)):
 
 @router.post("/bookings/{booking_id}/pay")
 async def mock_pay_booking(booking_id: str, user: dict = Depends(get_current_user)):
-    """Demo payment path used when the provider hasn't connected Stripe."""
+    """Demo payment path — only available while real Stripe keys are NOT configured."""
+    if STRIPE_CONFIGURED:
+        raise HTTPException(410, "Demo payments are disabled. Use checkout.")
     booking = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"]})
     if not booking:
         raise HTTPException(404)
@@ -246,13 +246,14 @@ async def create_stripe_checkout(booking_id: str, user: dict = Depends(get_curre
 async def stripe_webhook(request: Request):
     payload = await request.body()
     sig = request.headers.get("stripe-signature")
+    if not STRIPE_WEBHOOK_SECRET or STRIPE_WEBHOOK_SECRET == "whsec_placeholder":
+        # Never trust unsigned payment events. Configure STRIPE_WEBHOOK_SECRET from the Stripe dashboard.
+        logger.warning("stripe webhook received but STRIPE_WEBHOOK_SECRET is not configured — rejected")
+        raise HTTPException(503, "Webhook signing secret not configured")
     try:
-        if STRIPE_WEBHOOK_SECRET and STRIPE_WEBHOOK_SECRET != "whsec_placeholder":
-            event = stripe.Webhook.construct_event(payload, sig, STRIPE_WEBHOOK_SECRET)
-        else:
-            event = json.loads(payload)
+        event = stripe.Webhook.construct_event(payload, sig, STRIPE_WEBHOOK_SECRET)
     except Exception:
-        raise HTTPException(400, "Invalid webhook")
+        raise HTTPException(400, "Invalid webhook signature")
 
     eid = event.get("id")
     if eid:

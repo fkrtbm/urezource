@@ -126,3 +126,11 @@ FRONTEND: login has Forgot password link + Google/Apple SocialButtons (Apple iOS
 
 ## Iteration 5c (main agent) — EAS build fix
 - EAS Android build failed at PREBUILD: app.json android.googleServicesFile pointed to ./google-services.json which isn't in the repo. Fix: removed from app.json; new frontend/app.config.js sets android.googleServicesFile only when the file exists (verified via `npx expo config` with/without the file). Also quoted METRO_CACHE_ROOT in frontend/.env and replaced placeholder mailto with in-app support form. deployment_agent: no blockers.
+
+## Iteration 7 (main agent) — Security audit fixes
+- SEC-001: all user-supplied search terms (listings q, guides q/tag, institutions q, AI keywords) now go through core.safe_regex (re.escape + 64-char cap) -> no ReDoS.
+- SEC-002: PATCH /auth/me no longer sets verified_school (badge only via /verify/* code flow); unknown institution -> 404.
+- SEC-003: /stripe/webhook rejects (503) when STRIPE_WEBHOOK_SECRET is unset/placeholder; otherwise requires a valid Stripe signature (400 on bad sig). POST /bookings/{id}/pay (demo) returns 410 once real Stripe keys are configured.
+- SEC-004: co-author emails stripped from all public responses (GET /guides, /guides/{id} for non-authors, /users/{id}); primary author still sees them (needs them to manage co-authors).
+- Hardening: login brute-force guard (10 failed attempts per IP+email / 5 min -> 429; successes don't count), rate limits on signup/forgot/reset/session/apple; CORS allowlist (PUBLIC_APP_URL, localhost, *.emergentagent.com) with allow_credentials=False.
+- Backend 94/94 tests pass.

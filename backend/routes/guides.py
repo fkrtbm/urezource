@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from core import db, now, make_id, strip_id, get_current_user
+from typing import Optional
+
+from core import db, now, make_id, strip_id, get_current_user, get_optional_user, safe_regex
 from models import GuideIn, GuideInviteIn
 from moderation import moderate_listing, suggest_guide_tags
 from services import create_notification
@@ -15,18 +17,27 @@ def _co(u: dict) -> dict:
     return {"id": u["id"], "email": u["email"], "display_name": u["display_name"], "avatar_url": u.get("avatar_url")}
 
 
+def public_guide(g: dict, viewer_id: Optional[str] = None) -> dict:
+    """Co-author emails are private: only the primary author (who manages co-authors) sees them."""
+    if g and g.get("author_id") != viewer_id:
+        g["co_authors"] = [{k: v for k, v in c.items() if k != "email"} for c in (g.get("co_authors") or [])]
+    return g
+
+
 @router.get("/guides")
 async def list_guides(q: str = "", tag: str = "", institution_id: str = "", author_id: str = "", limit: int = 50):
     query: dict = {"status": "published"}
     if tag:
-        query["tags"] = tag
+        query["tags"] = tag.strip().lower()[:40]
     if institution_id:
         query["institution_id"] = institution_id
     if author_id:
         query["$or"] = [{"author_id": author_id}, {"co_authors.id": author_id}]
-    if q:
-        query["$and"] = [{"$or": [{"title": {"$regex": q, "$options": "i"}}, {"body": {"$regex": q, "$options": "i"}}, {"tags": {"$regex": q, "$options": "i"}}]}]
-    return await db.guides.find(query, {"_id": 0}).sort("created_at", -1).limit(min(limit, 100)).to_list(100)
+    if q.strip():
+        rx = safe_regex(q)
+        query["$and"] = [{"$or": [{"title": {"$regex": rx, "$options": "i"}}, {"body": {"$regex": rx, "$options": "i"}}, {"tags": {"$regex": rx, "$options": "i"}}]}]
+    rows = await db.guides.find(query, {"_id": 0}).sort("created_at", -1).limit(min(limit, 100)).to_list(100)
+    return [public_guide(g) for g in rows]
 
 
 @router.get("/guides/tags")
@@ -42,7 +53,7 @@ async def my_bookmarks(user: dict = Depends(get_current_user)):
     rows = await db.guide_bookmarks.find({"user_id": user["id"]}, {"_id": 0, "guide_id": 1}).to_list(500)
     ids = [r["guide_id"] for r in rows]
     guides = await db.guides.find({"id": {"$in": ids}, "status": "published"}, {"_id": 0}).sort("created_at", -1).to_list(500)
-    return {"ids": ids, "guides": guides}
+    return {"ids": ids, "guides": [public_guide(g, user["id"]) for g in guides]}
 
 
 @router.post("/guides/suggest-tags")
@@ -54,12 +65,12 @@ async def guide_suggest_tags(body: dict, user: dict = Depends(get_current_user))
 
 
 @router.get("/guides/{guide_id}")
-async def get_guide(guide_id: str):
+async def get_guide(guide_id: str, viewer: Optional[dict] = Depends(get_optional_user)):
     doc = await db.guides.find_one({"id": guide_id, "status": {"$ne": "deleted"}}, {"_id": 0})
     if not doc:
         raise HTTPException(404, "Guide not found")
     await db.guides.update_one({"id": guide_id}, {"$inc": {"views": 1}})
-    return doc
+    return public_guide(doc, viewer["id"] if viewer else None)
 
 
 @router.post("/guides")
@@ -152,4 +163,4 @@ async def remove_co_author(guide_id: str, co_id: str, user: dict = Depends(get_c
         raise HTTPException(403)
     remaining = [c for c in (guide.get("co_authors") or []) if c["id"] != co_id]
     await db.guides.update_one({"id": guide_id}, {"$set": {"co_authors": remaining}})
-    return {"ok": True, "co_authors": remaining}
+    return {"ok": True, "co_authors": public_guide({"author_id": guide["author_id"], "co_authors": remaining}, user["id"])["co_authors"]}

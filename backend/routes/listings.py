@@ -6,7 +6,7 @@ from html import escape
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
-from core import db, now, make_id, strip_id, get_current_user, PUBLIC_APP_URL
+from core import db, now, make_id, strip_id, get_current_user, safe_regex, PUBLIC_APP_URL
 from models import ListingIn, ListingUpdateIn, ReviewIn
 from moderation import moderate_listing, screen_review
 
@@ -32,8 +32,9 @@ async def list_listings(q: str = "", category_slug: str = "", listing_type: str 
         query["listing_type"] = listing_type
     if institution_id:
         query["institution_id"] = institution_id
-    if q:
-        query["$or"] = [{"title": {"$regex": q, "$options": "i"}}, {"description": {"$regex": q, "$options": "i"}}]
+    if q.strip():
+        rx = safe_regex(q)
+        query["$or"] = [{"title": {"$regex": rx, "$options": "i"}}, {"description": {"$regex": rx, "$options": "i"}}]
     return await db.listings.find(query, {"_id": 0}).sort("created_at", -1).limit(min(limit, 100)).to_list(100)
 
 

@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import os
+import re
+import time
 import uuid
 import logging
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
@@ -11,7 +14,7 @@ from typing import Optional
 import jwt
 import stripe
 from dotenv import load_dotenv
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from motor.motor_asyncio import AsyncIOMotorClient
 from pwdlib import PasswordHash
@@ -31,6 +34,9 @@ EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "uRezource")
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 PUBLIC_APP_URL = os.environ.get("PUBLIC_APP_URL", "")
+# Browsers only: native apps send no Origin. Allow the public web app + local dev; extra via CORS_ORIGINS (comma-separated).
+CORS_ORIGINS = [o for o in {PUBLIC_APP_URL.rstrip("/"), "http://localhost:3000", "http://localhost:8081",
+                            *[x.strip() for x in os.environ.get("CORS_ORIGINS", "").split(",")]} if o]
 APP_NAME = os.environ.get("APP_NAME", "urezource")
 EMERGENT_PUSH_KEY = os.environ.get("EMERGENT_PUSH_KEY", "placeholder")
 
@@ -113,6 +119,50 @@ async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depen
     if int(payload.get("ver", 0)) != int(user.get("token_version", 0)):
         raise err  # revoked by a password change / reset / account deletion
     return user
+
+
+async def get_optional_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> Optional[dict]:
+    """Like get_current_user but returns None for anonymous/invalid tokens (public endpoints that personalize)."""
+    if not creds:
+        return None
+    try:
+        return await get_current_user(creds)
+    except HTTPException:
+        return None
+
+
+def safe_regex(term: str, max_len: int = 64) -> str:
+    """User search input -> literal (escaped) regex, length-capped, so it can never trigger ReDoS."""
+    return re.escape(term.strip()[:max_len])
+
+
+# ---- tiny in-memory per-IP rate limiter for credential endpoints (single-instance; swap for Redis at scale)
+_rate_buckets: dict[str, list[float]] = defaultdict(list)
+
+
+def client_key(request: Request, scope: str = "") -> str:
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    return f"{request.url.path}:{scope}:{ip}"
+
+
+def rl_check(key: str, limit: int, window_seconds: int) -> None:
+    cutoff = time.monotonic() - window_seconds
+    _rate_buckets[key] = [t for t in _rate_buckets[key] if t > cutoff]
+    if len(_rate_buckets[key]) >= limit:
+        raise HTTPException(429, "Too many attempts. Please wait a minute and try again.")
+
+
+def rl_hit(key: str) -> None:
+    _rate_buckets[key].append(time.monotonic())
+
+
+def rate_limit(limit: int, window_seconds: int):
+    """Dependency: every call counts (signup, forgot/reset password, social exchanges)."""
+    async def dep(request: Request):
+        key = client_key(request)
+        rl_check(key, limit, window_seconds)
+        rl_hit(key)
+    return Depends(dep)
 
 
 async def require_admin(user: dict = Depends(get_current_user)) -> dict:

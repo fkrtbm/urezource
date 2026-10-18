@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import Response
 from fastapi.concurrency import run_in_threadpool
 
-from core import db, logger, now, as_utc, make_id, strip_id, public_user, get_current_user, APP_NAME
+from core import db, logger, now, as_utc, make_id, strip_id, public_user, get_current_user, safe_regex, APP_NAME
+from routes.guides import public_guide
 from institutions_seed import PROVINCES
 from models import ReportIn, SupportIn, RegisterPushIn, SendCodeIn, VerifyCodeIn, AIRequestIn
 from services import (
@@ -24,8 +25,8 @@ async def list_institutions(q: str = "", province: str = "", limit: int = 100):
     query: dict = {"active": True}
     if province:
         query["province"] = province
-    if q:
-        query["name"] = {"$regex": q, "$options": "i"}
+    if q.strip():
+        query["name"] = {"$regex": safe_regex(q), "$options": "i"}
     return await db.institutions.find(query, {"_id": 0}).limit(limit).to_list(limit)
 
 
@@ -46,7 +47,7 @@ async def get_public_profile(user_id: str):
     if not u or u.get("status") == "deleted":
         raise HTTPException(404, "User not found")
     listings = await db.listings.find({"provider_id": user_id, "status": "active"}, {"_id": 0}).sort("created_at", -1).to_list(50)
-    guides = await db.guides.find({"status": "published", "$or": [{"author_id": user_id}, {"co_authors.id": user_id}]}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    guides = [public_guide(g) for g in await db.guides.find({"status": "published", "$or": [{"author_id": user_id}, {"co_authors.id": user_id}]}, {"_id": 0}).sort("created_at", -1).to_list(50)]
     reviews = await db.reviews.find({"provider_id": user_id, "status": "published"}, {"_id": 0}).sort("created_at", -1).to_list(20)
     agg = await db.reviews.aggregate([{"$match": {"provider_id": user_id, "status": "published"}},
                                       {"$group": {"_id": None, "avg": {"$avg": "$rating"}, "n": {"$sum": 1}}}]).to_list(1)
@@ -237,12 +238,13 @@ async def ai_match(body: AIRequestIn, user: dict = Depends(get_current_user)):
         match_query["listing_type"] = parsed["listing_type"]
     if parsed.get("category_slug"):
         match_query["category_slug"] = parsed["category_slug"]
-    if parsed.get("keywords"):
-        kw = " ".join(parsed["keywords"])
+    keywords = [safe_regex(str(k), 40) for k in (parsed.get("keywords") or []) if str(k).strip()][:8]
+    if keywords:
+        kw = " ".join(keywords)
         match_query["$or"] = [{"title": {"$regex": kw, "$options": "i"}}, {"description": {"$regex": kw, "$options": "i"}}]
     matches = await db.listings.find(match_query, {"_id": 0}).limit(20).to_list(20)
-    if not matches and parsed.get("keywords"):
-        kw = "|".join(parsed["keywords"])
+    if not matches and keywords:
+        kw = "|".join(keywords)
         matches = await db.listings.find({"status": "active", "$or": [
             {"title": {"$regex": kw, "$options": "i"}}, {"description": {"$regex": kw, "$options": "i"}}]}, {"_id": 0}).limit(20).to_list(20)
     await db.ai_requests.insert_one({"id": make_id(), "user_id": user["id"], "query": body.query, "parsed": parsed,

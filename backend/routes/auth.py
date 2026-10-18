@@ -9,10 +9,10 @@ from typing import Optional
 
 import httpx
 import jwt
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from core import (
-    db, pw, logger, now, as_utc, make_id, make_token, strip_id, get_current_user,
+    db, pw, logger, now, as_utc, make_id, make_token, strip_id, get_current_user, rate_limit, client_key, rl_check, rl_hit,
     PUBLIC_APP_URL,
 )
 from models import (
@@ -56,7 +56,7 @@ def _assert_active(user: Optional[dict]):
 
 
 # ---------------------------------------------------------------- email/password
-@router.post("/signup")
+@router.post("/signup", dependencies=[rate_limit(30, 60)])
 async def signup(body: SignupIn):
     email = body.email.lower().strip()
     if await db.users.find_one({"email": email}):
@@ -68,11 +68,15 @@ async def signup(body: SignupIn):
 
 
 @router.post("/login")
-async def login(body: LoginIn):
+async def login(body: LoginIn, request: Request):
+    """Brute-force guard: 10 FAILED attempts per IP+email per 5 minutes (successful logins don't count)."""
     email = body.email.lower().strip()
+    rl_key = client_key(request, email)
+    rl_check(rl_key, 10, 300)
     user = await db.users.find_one({"email": email})
     _assert_active(user)
     if not user or not user.get("hashed_password") or not pw.verify(body.password, user["hashed_password"]):
+        rl_hit(rl_key)
         if user and not user.get("hashed_password"):
             raise HTTPException(401, "This account uses Google or Apple sign-in. Use that, or reset your password to add one.")
         raise HTTPException(401, "Incorrect email or password")
@@ -89,9 +93,10 @@ async def update_me(body: ProfileUpdateIn, user: dict = Depends(get_current_user
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     if "institution_id" in updates:
         inst = await db.institutions.find_one({"id": updates["institution_id"]})
-        if inst:
-            updates["institution_name"] = inst["name"]
-            updates["verified_school"] = True
+        if not inst:
+            raise HTTPException(404, "Institution not found")
+        # Informational only — the Verified Student badge is granted solely by the school-email code flow (/verify/*).
+        updates["institution_name"] = inst["name"]
     if updates:
         await db.users.update_one({"id": user["id"]}, {"$set": updates})
         # Keep denormalized names in sync
@@ -109,7 +114,7 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-@router.post("/forgot-password")
+@router.post("/forgot-password", dependencies=[rate_limit(8, 60)])
 async def forgot_password(body: ForgotPasswordIn):
     """Always 200 — never reveals whether an email is registered."""
     email = body.email.lower().strip()
@@ -135,7 +140,7 @@ async def forgot_password(body: ForgotPasswordIn):
     return {"ok": True}
 
 
-@router.post("/reset-password")
+@router.post("/reset-password", dependencies=[rate_limit(20, 60)])
 async def reset_password(body: ResetPasswordIn):
     rec = await db.password_resets.find_one({"token_hash": _hash_token(body.token)})
     if not rec or rec.get("used"):
@@ -193,7 +198,7 @@ async def delete_account(body: DeleteAccountIn, user: dict = Depends(get_current
 
 
 # ---------------------------------------------------------------- Google (Emergent managed)
-@router.post("/session")
+@router.post("/session", dependencies=[rate_limit(10, 60)])
 async def google_session(body: GoogleSessionIn):
     """Exchange the one-time Emergent `session_id` for our own JWT (upsert user by email)."""
     try:
@@ -233,7 +238,7 @@ async def google_session(body: GoogleSessionIn):
 
 
 # ---------------------------------------------------------------- Apple
-@router.post("/apple")
+@router.post("/apple", dependencies=[rate_limit(10, 60)])
 async def apple_sign_in(body: AppleSignInIn):
     if not APPLE_AUDIENCES:
         raise HTTPException(503, "Apple sign-in is not configured")
