@@ -1,12 +1,13 @@
-import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api } from "@/src/api";
+import { toast } from "@/src/toast";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -18,7 +19,23 @@ export default function CreateGuide() {
   const [coEmail, setCoEmail] = useState("");
   const [coEmails, setCoEmails] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [category, setCategory] = useState("guides");
   const [err, setErr] = useState("");
+
+  const suggestTags = async () => {
+    if (title.trim().length + body.trim().length < 20) { setErr("Write a bit more first so we can suggest tags"); return; }
+    setErr(""); setSuggesting(true);
+    try {
+      const r = await api("/guides/suggest-tags", { method: "POST", body: JSON.stringify({ title, body }) });
+      if (!r.ai || !r.tags?.length) { toast.show("Couldn't suggest tags right now — add your own."); return; }
+      const existing = tagsText.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+      const merged = Array.from(new Set([...existing, ...r.tags]));
+      setTagsText(merged.join(", ")); setCategory(r.category_slug || "guides");
+      toast.success(`Suggested: ${r.tags.map((t: string) => "#" + t).join(" ")}`);
+    } catch (e: any) { toast.error(e.message); }
+    finally { setSuggesting(false); }
+  };
 
   const addCoAuthor = () => {
     const em = coEmail.trim().toLowerCase();
@@ -39,8 +56,13 @@ export default function CreateGuide() {
       const tags = tagsText.split(",").map((t) => t.trim().replace(/^#/, "")).filter(Boolean);
       const g = await api("/guides", {
         method: "POST",
-        body: JSON.stringify({ title: title.trim(), body: body.trim(), tags, category_slug: "guides", co_author_emails: coEmails }),
+        body: JSON.stringify({ title: title.trim(), body: body.trim(), tags, category_slug: category, co_author_emails: coEmails }),
       });
+      if (g.status === "held") {
+        toast.show("Thanks! Your guide is being reviewed by our team before it goes live.");
+        router.back();
+        return;
+      }
       const missing = coEmails.length - (g.co_authors?.length || 0);
       router.replace({ pathname: "/(app)/guide/[id]", params: { id: g.id, missing: String(missing) } } as any);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
@@ -63,7 +85,13 @@ export default function CreateGuide() {
             placeholderTextColor={theme.colors.muted}
             value={body} onChangeText={setBody} multiline
           />
-          <TextInput testID="guide-tags" style={styles.input} placeholder="Tags, comma separated (e.g. housing, toronto)" placeholderTextColor={theme.colors.muted} value={tagsText} onChangeText={setTagsText} autoCapitalize="none" />
+          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+            <TextInput testID="guide-tags" style={[styles.input, { flex: 1 }]} placeholder="Tags, comma separated (e.g. housing, toronto)" placeholderTextColor={theme.colors.muted} value={tagsText} onChangeText={setTagsText} autoCapitalize="none" />
+            <Pressable onPress={suggestTags} disabled={suggesting} style={[styles.addBtn, { backgroundColor: theme.colors.brandTertiary }]} testID="guide-suggest-tags" accessibilityLabel="Suggest tags">
+              {suggesting ? <ActivityIndicator color={theme.colors.brandPrimary} /> : <Ionicons name="sparkles" size={22} color={theme.colors.brandPrimary} />}
+            </Pressable>
+          </View>
+          <Text style={styles.hint}>Tap ✨ to auto-suggest tags from your text.</Text>
 
           <View style={styles.sectionHead}>
             <Ionicons name="people" size={16} color={theme.colors.brandPrimary} />

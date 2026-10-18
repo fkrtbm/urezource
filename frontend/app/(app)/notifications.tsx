@@ -2,7 +2,7 @@ import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Refresh
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons, { type IoniconsIconName } from "@react-native-vector-icons/ionicons";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -11,7 +11,7 @@ import { api } from "@/src/api";
 
 dayjs.extend(relativeTime);
 
-const ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+const ICONS: Record<string, IoniconsIconName> = {
   booking: "calendar",
   message: "chatbubble",
   marketing: "megaphone",

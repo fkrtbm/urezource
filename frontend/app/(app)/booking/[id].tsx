@@ -1,14 +1,15 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Platform, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
 import * as WebBrowser from "expo-web-browser";
 
 import { theme } from "@/src/theme";
 import { Button, Card } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { toast } from "@/src/toast";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
 
@@ -23,11 +24,9 @@ export default function BookingDetail() {
   const [comment, setComment] = useState("");
 
   const load = async () => {
-    const all = await api("/bookings?role=customer");
-    let found = all.find((x: any) => x.id === id);
-    if (!found) { const p = await api("/bookings?role=provider"); found = p.find((x: any) => x.id === id); }
-    setB(found);
-    setLoading(false);
+    try { setB(await api(`/bookings/${id}`)); }
+    catch { setB(null); }
+    finally { setLoading(false); }
   };
 
   useEffect(() => { authStore.getUser().then((u) => setUid(u?.id || "")); load(); }, [id]);
@@ -51,18 +50,38 @@ export default function BookingDetail() {
         }
         throw e;
       }
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   };
-  const complete = async () => { setBusy(true); try { await api(`/bookings/${id}/complete`, { method: "POST" }); await load(); } finally { setBusy(false); } };
-  const cancel = async () => { setBusy(true); try { await api(`/bookings/${id}/cancel`, { method: "POST" }); await load(); } finally { setBusy(false); } };
+  const complete = async () => {
+    setBusy(true);
+    try { await api(`/bookings/${id}/complete`, { method: "POST" }); await load(); toast.success("Marked as completed"); }
+    catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  const cancel = () => {
+    const paid = b?.payment_status === "paid";
+    const msg = paid ? "Cancel this booking? The payment will be refunded in full." : "Cancel this booking?";
+    const doIt = async () => {
+      setBusy(true);
+      try { await api(`/bookings/${id}/cancel`, { method: "POST" }); await load(); toast.success(paid ? "Booking cancelled — refund issued" : "Booking cancelled"); }
+      catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+    };
+    if (Platform.OS === "web") { if (confirm(msg)) doIt(); return; }
+    Alert.alert("Cancel booking", msg, [{ text: "Keep it", style: "cancel" }, { text: "Cancel booking", style: "destructive", onPress: doIt }]);
+  };
   const review = async () => {
     setBusy(true);
-    try { await api("/reviews", { method: "POST", body: JSON.stringify({ booking_id: id, rating, comment }) }); await load(); } catch (e: any) { alert(e.message); } finally { setBusy(false); }
+    try { await api("/reviews", { method: "POST", body: JSON.stringify({ booking_id: id, rating, comment }) }); await load(); toast.success("Thanks for your review!"); }
+    catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
 
   if (loading) return <SafeAreaView style={styles.safe}><ActivityIndicator color={theme.colors.brandPrimary} style={{ marginTop: 100 }} /></SafeAreaView>;
-  if (!b) return <SafeAreaView style={styles.safe}><Text style={{ padding: 24 }}>Booking not found.</Text></SafeAreaView>;
+  if (!b) return (
+    <SafeAreaView style={styles.safe} edges={["top"]}>
+      <Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="chevron-back" size={24} color={theme.colors.onSurface} /></Pressable>
+      <Text style={{ padding: 24, color: theme.colors.onSurfaceSecondary, textAlign: "center" }}>Booking not found.</Text>
+    </SafeAreaView>
+  );
 
   const isCustomer = uid === b.customer_id;
 
@@ -77,16 +96,19 @@ export default function BookingDetail() {
           <Text style={styles.section}>Status</Text>
           <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
             <View style={styles.pill}><Text style={styles.pillText}>{b.status.toUpperCase()}</Text></View>
-            <View style={[styles.pill, { backgroundColor: b.payment_status === "paid" ? theme.colors.brandTertiary : theme.colors.surfaceSecondary }]}><Text style={styles.pillText}>{b.payment_status.toUpperCase()}</Text></View>
+            <View style={[styles.pill, { backgroundColor: b.payment_status === "paid" ? theme.colors.brandTertiary : theme.colors.surfaceSecondary }]}><Text style={[styles.pillText, b.payment_status === "paid" && { color: theme.colors.brandPrimary }]}>{b.payment_status.toUpperCase()}</Text></View>
           </View>
+          {b.payment_status === "refunded" && <Text style={styles.refundNote} testID="refund-note">Refund issued{b.stripe_refund_id ? " via Stripe — allow 5–10 business days to appear on the card." : "."}</Text>}
+          {b.scheduled_at ? <Text style={styles.meta}>Scheduled: {b.scheduled_at}</Text> : null}
+          {b.notes ? <Text style={styles.meta}>Notes: {b.notes}</Text> : null}
         </Card>
 
         <Card>
           <Text style={styles.section}>Order Summary</Text>
-          <View style={styles.row}><Text>Subtotal</Text><Text>{money(b.amount_cents)}</Text></View>
-          <View style={styles.row}><Text>Platform fee</Text><Text>{money(b.platform_fee_cents)}</Text></View>
+          <View style={styles.row}><Text style={styles.rowText}>Subtotal</Text><Text style={styles.rowText}>{money(b.amount_cents)}</Text></View>
+          <View style={styles.row}><Text style={styles.rowText}>Platform fee</Text><Text style={styles.rowText}>{money(b.platform_fee_cents)}</Text></View>
           <View style={[styles.row, { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.sm }]}>
-            <Text style={{ fontWeight: "700" }}>Total</Text>
+            <Text style={[styles.rowText, { fontWeight: "700" }]}>Total</Text>
             <Text style={{ fontWeight: "800", color: theme.colors.brandPrimary, fontSize: 17 }}>{money(b.amount_cents + b.platform_fee_cents)}</Text>
           </View>
         </Card>
@@ -95,7 +117,7 @@ export default function BookingDetail() {
           <Button title={`Pay ${money(b.amount_cents + b.platform_fee_cents)}`} onPress={pay} loading={busy} testID="pay-btn" />
         )}
         {b.status === "confirmed" && <Button title="Mark as completed" onPress={complete} loading={busy} variant="secondary" testID="complete-btn" />}
-        {b.status !== "cancelled" && b.status !== "completed" && b.status !== "reviewed" && <Button title="Cancel booking" onPress={cancel} loading={busy} variant="outline" testID="cancel-btn" />}
+        {(b.status === "pending" || b.status === "confirmed") && <Button title={b.payment_status === "paid" ? "Cancel & refund" : "Cancel booking"} onPress={cancel} loading={busy} variant="outline" testID="cancel-btn" />}
 
         {isCustomer && b.status === "completed" && (
           <Card>
@@ -127,6 +149,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", justifyContent: "space-between", marginTop: theme.spacing.sm },
   pill: { backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: theme.radius.pill },
   pillText: { fontSize: 11, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
-  input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.md, marginTop: theme.spacing.md, minHeight: 80, textAlignVertical: "top" },
+  input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.md, marginTop: theme.spacing.md, minHeight: 80, textAlignVertical: "top", color: theme.colors.onSurface, backgroundColor: theme.colors.surfaceTertiary },
+  rowText: { color: theme.colors.onSurface },
+  refundNote: { fontSize: 12, color: theme.colors.brandSecondary, marginTop: theme.spacing.sm },
   note: { fontSize: 11, color: theme.colors.muted, textAlign: "center", marginTop: theme.spacing.md },
 });

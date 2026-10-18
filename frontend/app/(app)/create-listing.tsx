@@ -1,17 +1,20 @@
 import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 import { Image } from "expo-image";
 
 import { theme } from "@/src/theme";
 import { Button, Chip } from "@/src/ui";
 import { api } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
+import { toast } from "@/src/toast";
 
 export default function CreateListing() {
   const router = useRouter();
+  const { id: editId } = useLocalSearchParams<{ id?: string }>();
+  const isEdit = !!editId;
   const [cats, setCats] = useState<any[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -25,7 +28,15 @@ export default function CreateListing() {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
-  useEffect(() => { api("/categories").then(setCats); }, []);
+  useEffect(() => {
+    api("/categories").then(setCats).catch(() => {});
+    if (editId) {
+      api(`/listings/${editId}`).then((l) => {
+        setTitle(l.title); setDescription(l.description); setPriceCad(l.price_cents ? String(l.price_cents / 100) : "");
+        setLtype(l.listing_type); setCat(l.category_slug); setLocation(l.location || ""); setAvail(l.availability || ""); setPhotos(l.photos || []);
+      }).catch((e) => { toast.error(e.message); router.back(); });
+    }
+  }, [editId]);
 
   const addPhoto = async () => {
     setErr(""); setUploading(true);
@@ -43,14 +54,20 @@ export default function CreateListing() {
     setSaving(true);
     try {
       const priceCents = Math.round(parseFloat(priceCad || "0") * 100);
-      const l = await api("/listings", {
-        method: "POST",
-        body: JSON.stringify({
-          title, description, category_slug: cat, listing_type: ltype,
-          price_cents: priceCents, currency: "cad",
-          photos, location, availability: avail, cancellation_policy: "flexible",
-        }),
-      });
+      if (Number.isNaN(priceCents) || priceCents < 0) { setErr("Enter a valid price"); return; }
+      const payload = {
+        title: title.trim(), description: description.trim(), category_slug: cat, listing_type: ltype,
+        price_cents: priceCents, currency: "cad", photos, location, availability: avail, cancellation_policy: "flexible",
+      };
+      const l = isEdit
+        ? await api(`/listings/${editId}`, { method: "PATCH", body: JSON.stringify(payload) })
+        : await api("/listings", { method: "POST", body: JSON.stringify(payload) });
+      if (l.status === "held") {
+        toast.show("Thanks! Your listing is being reviewed by our team before it goes live.");
+        router.replace("/(app)/my-listings" as any);
+        return;
+      }
+      toast.success(isEdit ? "Listing updated" : "Listing published");
       router.replace(`/listing/${l.id}`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
   };
@@ -60,7 +77,7 @@ export default function CreateListing() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()}><Ionicons name="close" size={26} color={theme.colors.onSurface} /></Pressable>
-          <Text style={styles.title}>New Listing</Text>
+          <Text style={styles.title}>{isEdit ? "Edit Listing" : "New Listing"}</Text>
           <View style={{ width: 26 }} />
         </View>
         <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: 100 }} keyboardShouldPersistTaps="handled">
@@ -98,7 +115,7 @@ export default function CreateListing() {
           </ScrollView>
 
           {err ? <Text style={{ color: theme.colors.error, fontWeight: "600" }}>{err}</Text> : null}
-          <Button title="Publish listing" onPress={submit} loading={saving} testID="create-submit-btn" />
+          <Button title={isEdit ? "Save changes" : "Publish listing"} onPress={submit} loading={saving} testID="create-submit-btn" />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

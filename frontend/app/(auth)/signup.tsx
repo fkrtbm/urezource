@@ -2,10 +2,11 @@ import { View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform, Scro
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
+import { SocialButtons } from "@/src/SocialButtons";
 import { api, authStore } from "@/src/api";
 
 export default function Signup() {
@@ -53,6 +54,7 @@ export default function Signup() {
 
           <View style={{ marginTop: theme.spacing.xl }}>
             <Button title="Create account" onPress={onSubmit} loading={loading} testID="signup-submit-btn" />
+            <View style={{ marginTop: theme.spacing.md }}><SocialButtons roleMode={role} /></View>
             <Pressable testID="signup-login-link" onPress={() => router.replace("/(auth)/login")} style={{ marginTop: theme.spacing.md, alignItems: "center" }}>
               <Text style={{ color: theme.colors.onSurfaceSecondary }}>
                 Already have an account? <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700" }}>Log in</Text>

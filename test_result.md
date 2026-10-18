@@ -106,3 +106,23 @@
 - Fixed missing text colors (dark mode) on headers in admin, ai-search, conversation, leaderboard, notifications, settings, create-listing, listing detail.
 - registerForPush now also called after onboarding institution step.
 - Needs testing: backend guides endpoints regression (create with co_author_emails, add/remove co-author, 403 non-author, 404 unknown email, 409 duplicate), plus full frontend flow above. Smoke-tested manually via screenshot: create -> detail works with maya adding liam.
+
+## Iteration 5 (main agent) — Forgot password, social login, Jev, polish, backend router split
+BACKEND (server.py split into core.py, models.py, services.py, moderation.py, jev.py, seed.py, routes/{auth,listings,bookings,guides,messages,community,admin}.py — all 66 prior tests pass):
+- Auth: POST /auth/forgot-password (always 200, emails link PUBLIC_APP_URL/reset-password?token=...), POST /auth/reset-password {token,new_password} -> returns access_token+user, POST /auth/change-password {current_password,new_password}, DELETE /auth/me {password} soft-deletes (anonymizes, hides listings; login then 410), POST /auth/session {session_id} (Emergent Google exchange), POST /auth/apple {identity_token}. JWT issued before password_changed_at is rejected (401).
+- Listings: PATCH /listings/{id} now partial (ListingUpdateIn) incl. status active|paused; GET /favorites/ids; reviews with status held excluded from rating.
+- Bookings: GET /bookings/{id}; cancel now 409 unless pending/confirmed, refunds paid bookings (payment_status refunded; Stripe Refund when PI present); notifications on pay/complete/cancel.
+- Guides: GET /guides?q&tag&author_id, GET /guides/tags, GET /guides/bookmarks, POST /guides/{id}/bookmark toggle, POST /guides/suggest-tags {title,body}, DELETE /guides/{id}.
+- Users: GET /users/{id} public profile (listings, guides, reviews, stats).
+- Admin: GET /admin/moderation (held listings/guides/reviews), POST /admin/moderation/{kind}/{id} {action: approve|remove}, POST /admin/reports/{id}/resolve, stats.held.
+- Jev (moderation.py): listing/guide text classified on create/edit -> status "held" + held_reason when prohibited (e.g. "I will write your essay and take your exam" -> academic_dishonesty); messages get scam_warning bool (e-transfer-me-directly -> true); reviews with spam -> status held; suggest-tags returns tags+category_slug. All degrade to ai_screened:false if Jev down.
+- Conversations list now includes `unread` count; /notifications/unread-count also returns `messages`.
+FRONTEND: login has Forgot password link + Google/Apple SocialButtons (Apple iOS-only native build); (auth)/forgot-password.tsx, (auth)/reset-password.tsx (?token=); index.tsx handles #session_id; global toast + offline banner (src/toast.tsx) replaces all alert(); api.ts handles 401 -> login; settings Account & security (change password, delete account inline confirm); my-listings.tsx (edit/pause/resume/delete; held badge); create-listing edit mode (?id=); saved.tsx (favorites + bookmarked guides); user/[id].tsx public profile (linked from listing provider row, guide author names, chat header); guides tab search + tag chips + bookmark; create-guide ✨ suggest tags; conversation scam banner; booking cancel confirm + refund note; admin safety review queue with approve/remove.
+
+## Iteration 5b (main agent) — fixes after tester + Expo SDK 57 upgrade
+- Fixed: JWT revocation now via `token_version` claim (`ver`) bumped on reset/change/delete (no timestamp race). Fixed DELETE /auth/me 500 (apple_sub unique index now partial on string; delete uses $unset). Deleted accounts keep email so login returns 410. Backend: 94/94 tests pass (incl. new tests/test_iteration5_features.py).
+- Upgraded Expo SDK 54 -> 57 (RN 0.86, React 19.2, expo-router 57, reanimated 4.5). Replaced @expo/vector-icons with @react-native-vector-icons/ionicons (+config plugin), removed newArchEnabled/edgeToEdgeEnabled from app.json, StyleSheet.absoluteFillObject -> absoluteFill. expo-doctor 20/20.
+- Frontend Playwright pass for iteration-5 features still owed (backend already verified).
+
+## Iteration 5c (main agent) — EAS build fix
+- EAS Android build failed at PREBUILD: app.json android.googleServicesFile pointed to ./google-services.json which isn't in the repo. Fix: removed from app.json; new frontend/app.config.js sets android.googleServicesFile only when the file exists (verified via `npx expo config` with/without the file). Also quoted METRO_CACHE_ROOT in frontend/.env and replaced placeholder mailto with in-app support form. deployment_agent: no blockers.

@@ -1,0 +1,305 @@
+"""Outbound integrations: email (Emergent Resend), push (Emergent Push), object storage, LLM parsing,
+plus the in-app notification helper that fans out to push."""
+from __future__ import annotations
+
+import re
+import ipaddress
+from html import escape
+from html.parser import HTMLParser
+from typing import Optional, List
+from urllib.parse import urlparse
+
+import httpx
+import requests as sync_requests
+from fastapi import HTTPException
+
+from core import (
+    db, logger, now, make_id,
+    EMERGENT_LLM_KEY, EMERGENT_EMAIL_KEY, EMAIL_FROM_NAME, EMAIL_BASE_URL,
+    EMERGENT_PUSH_KEY, PUSH_BASE_URL, STORAGE_URL, PUBLIC_APP_URL,
+)
+
+# ---------------------------------------------------------------------------
+# Email guardrail gate (copied from the Emergent Resend playbook — never weaken)
+# ---------------------------------------------------------------------------
+_SHORTENERS = ("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "goo.gl", "rebrand.ly")
+_CRED_ASK = ("reply with your password", "reply with the code", "send your password", "cvv",
+             "send us your password", "enter your password below", "confirm your card number",
+             "your full card number", "seed phrase", "recovery phrase", "verify your card",
+             "social security number", "confirm your bank details")
+_HOSTISH = re.compile(r"\b(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,})", re.I)
+
+
+def _host_ok(host: str) -> bool:
+    if not host or "xn--" in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    return not any(host == s or host.endswith("." + s) for s in _SHORTENERS)
+
+
+def _same_site(shown: str, real: str) -> bool:
+    return shown == real or real.endswith("." + shown) or shown.endswith("." + real)
+
+
+class _EmailScan(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags, self.urls, self.anchors = set(), [], []
+        self._href, self._text = None, []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.add(tag.lower())
+        self.urls += [v for k, v in attrs if k.lower() in ("href", "src") and v]
+        if tag.lower() == "a":
+            self._href = dict((k.lower(), v) for k, v in attrs).get("href")
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._href is not None:
+            self.anchors.append((self._href, "".join(self._text)))
+            self._href, self._text = None, []
+
+
+def _assert_safe_email(subject: str, html: str) -> None:
+    scan = _EmailScan(); scan.feed(html)
+    if scan.tags & {"form", "input", "textarea", "select"}:
+        raise ValueError("No forms or input fields in email (G2)")
+    body = f"{subject}\n{html}".lower()
+    for p in _CRED_ASK:
+        if p in body:
+            raise ValueError(f"Email asks the recipient for credentials: {p!r} (G2)")
+    for url in scan.urls:
+        low = url.strip().lower()
+        if low.startswith(("mailto:", "tel:", "cid:", "#")):
+            continue
+        if not low.startswith("https://"):
+            raise ValueError(f"Email links/assets must be absolute https: {url!r} (G3)")
+        host = urlparse(low).hostname or ""
+        if not _host_ok(host) or urlparse(low).username is not None:
+            raise ValueError(f"Shortened, numeric-host or credential-bearing URL: {url!r} (G3)")
+    for href, text in scan.anchors:
+        real = urlparse(href.strip().lower()).hostname or ""
+        if not real:
+            continue
+        for m in _HOSTISH.finditer(text):
+            if not _same_site(m.group(1).lower(), real):
+                raise ValueError(f"Anchor text {m.group(1)!r} ≠ real link host {real!r} (G3)")
+
+
+async def send_email(*, to: str, subject: str, html: str) -> Optional[str]:
+    _assert_safe_email(subject, html)
+    if not EMERGENT_EMAIL_KEY:
+        logger.warning("EMERGENT_EMAIL_KEY not set — skipping actual email send")
+        return None
+    payload = {"to": [to], "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME}
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.post(
+            f"{EMAIL_BASE_URL}/api/v1/email/send",
+            headers={"X-Email-Key": EMERGENT_EMAIL_KEY},
+            json=payload,
+        )
+    if resp.status_code >= 400:
+        logger.error(f"email send failed: {resp.status_code} {resp.text}")
+        raise HTTPException(502, "Failed to send email")
+    return resp.json().get("id")
+
+
+def email_shell(inner_html: str) -> str:
+    """Shared branded wrapper for all transactional templates (server-side only)."""
+    return (
+        f'<table role="presentation" width="100%"><tr><td style="padding:24px;'
+        f'font-family:Arial,sans-serif;max-width:520px;margin:auto">'
+        f'<h1 style="color:#577A55;margin:0 0 16px 0">{escape(EMAIL_FROM_NAME)}</h1>'
+        f'{inner_html}'
+        f'<p style="font-size:12px;color:#888;margin-top:24px">Sent by {escape(EMAIL_FROM_NAME)}. '
+        f'We will never ask for your password by email.</p>'
+        f'</td></tr></table>'
+    )
+
+
+def verification_code_email(display_name: str, code: str) -> tuple[str, str]:
+    subject = f"Your {EMAIL_FROM_NAME} verification code"
+    html = email_shell(
+        f'<p style="font-size:15px">Hi {escape(display_name)},</p>'
+        f'<p style="font-size:15px">Here is your verification code:</p>'
+        f'<div style="font-size:34px;font-weight:800;letter-spacing:6px;'
+        f'padding:16px;background:#DEE8DD;border-radius:12px;text-align:center;'
+        f'color:#324B30;margin:12px 0">{escape(code)}</div>'
+        f'<p style="font-size:13px;color:#555">This code expires in 15 minutes. '
+        f'Enter it in the app to earn your Verified Student badge.</p>'
+    )
+    return subject, html
+
+
+def password_reset_email(display_name: str, reset_url: str) -> tuple[str, str]:
+    subject = f"Reset your {EMAIL_FROM_NAME} password"
+    link = escape(reset_url, quote=True)
+    html = email_shell(
+        f'<p style="font-size:15px">Hi {escape(display_name)},</p>'
+        f'<p style="font-size:15px">We received a request to reset your password. '
+        f'Tap the button below to choose a new one.</p>'
+        f'<p style="margin:20px 0"><a href="{link}" style="display:inline-block;padding:14px 24px;'
+        f'background:#577A55;color:#ffffff;border-radius:999px;text-decoration:none;font-weight:700">'
+        f'Choose a new password</a></p>'
+        f'<p style="font-size:13px;color:#555">This link expires in 30 minutes and can only be used once. '
+        f'If you did not request this, you can safely ignore this email — your password will not change.</p>'
+    )
+    return subject, html
+
+
+# ---------------------------------------------------------------------------
+# Push (Emergent managed relay) — dormant until EMERGENT_PUSH_KEY is real
+# ---------------------------------------------------------------------------
+def push_enabled() -> bool:
+    return bool(EMERGENT_PUSH_KEY and EMERGENT_PUSH_KEY != "placeholder")
+
+
+async def send_push(recipients: List[str], data: dict) -> None:
+    if not recipients or not push_enabled():
+        return
+    if "title" not in data or "message" not in data:
+        return
+    payload = {"recipients": recipients[:100], "data": data}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{PUSH_BASE_URL}/api/v1/push/trigger",
+                headers={"X-Push-Key": EMERGENT_PUSH_KEY},
+                json=payload,
+            )
+        if resp.status_code >= 400:
+            logger.warning(f"push send returned {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        logger.warning(f"push relay error: {e}")
+
+
+async def register_push_upstream(user_id: str, platform: str, device_token: str) -> None:
+    if not push_enabled():
+        return
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{PUSH_BASE_URL}/api/v1/push/users/register",
+                headers={"X-Push-Key": EMERGENT_PUSH_KEY},
+                json={"user_id": user_id, "platform": platform, "device_token": device_token},
+            )
+            if resp.status_code >= 400:
+                logger.warning(f"push register upstream {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        logger.warning(f"push register relay error: {e}")
+
+
+# ---------------------------------------------------------------------------
+# In-app notifications (respect user preferences, fan out to push)
+# ---------------------------------------------------------------------------
+async def create_notification(*, user_id: str, kind: str, title: str, body: str,
+                              link: Optional[str] = None, meta: Optional[dict] = None) -> None:
+    user = await db.users.find_one({"id": user_id})
+    if not user or user.get("status") == "deleted":
+        return
+    if kind == "booking" and not user.get("notify_bookings", True):
+        return
+    if kind == "message" and not user.get("notify_messages", True):
+        return
+    if kind == "marketing" and not user.get("notify_marketing", False):
+        return
+    await db.notifications.insert_one({
+        "id": make_id(), "user_id": user_id, "kind": kind, "title": title,
+        "body": body, "link": link, "meta": meta or {},
+        "read": False, "created_at": now(),
+    })
+    try:
+        await send_push([user_id], {"title": title, "message": body, "action_url": link or "/"})
+    except Exception as e:
+        logger.warning(f"push send failed (non-blocking): {e}")
+
+
+# ---------------------------------------------------------------------------
+# Object storage (Emergent managed) — sync helpers run in a threadpool
+# ---------------------------------------------------------------------------
+_storage_key: Optional[str] = None
+
+
+def _init_storage_sync() -> Optional[str]:
+    global _storage_key
+    if _storage_key:
+        return _storage_key
+    if not EMERGENT_LLM_KEY:
+        return None
+    try:
+        resp = sync_requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_LLM_KEY}, timeout=30)
+        resp.raise_for_status()
+        _storage_key = resp.json().get("storage_key")
+        return _storage_key
+    except Exception as e:
+        logger.warning(f"storage init failed: {e}")
+        return None
+
+
+def _reset_key():
+    global _storage_key
+    _storage_key = None
+
+
+def put_object_sync(path: str, data: bytes, content_type: str) -> dict:
+    key = _init_storage_sync()
+    if not key:
+        raise RuntimeError("Storage not initialized")
+    headers = {"X-Storage-Key": key, "Content-Type": content_type}
+    resp = sync_requests.put(f"{STORAGE_URL}/objects/{path}", headers=headers, data=data, timeout=120)
+    if resp.status_code == 503:  # stale key: reset and retry once
+        _reset_key()
+        headers["X-Storage-Key"] = _init_storage_sync() or ""
+        resp = sync_requests.put(f"{STORAGE_URL}/objects/{path}", headers=headers, data=data, timeout=120)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def get_object_sync(path: str) -> tuple[bytes, str]:
+    key = _init_storage_sync()
+    resp = sync_requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": key}, timeout=60)
+    if resp.status_code == 503:
+        _reset_key()
+        resp = sync_requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": _init_storage_sync()}, timeout=60)
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+
+
+# ---------------------------------------------------------------------------
+# LLM query parsing (Emergent Universal Key)
+# ---------------------------------------------------------------------------
+async def parse_query_with_llm(query: str) -> dict:
+    fallback = {"listing_type": None, "category_slug": None, "keywords": query.split()[:5],
+                "budget_cents": None, "timing": None, "location": None}
+    if not EMERGENT_LLM_KEY:
+        return fallback
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        import json
+        system = (
+            "You parse Canadian student marketplace queries into JSON. "
+            "Return ONLY valid JSON with keys: listing_type (service|rental|guide|null), "
+            "category_slug (one of: tutoring, grad-photos, moving, meal-prep, notes, "
+            "fitness, beauty, rides, textbooks, storage, bikes, electronics, kitchen, "
+            "guides, how-tos, or null), keywords (array of strings), budget_cents (int|null), "
+            "timing (string|null), location (string|null)."
+        )
+        chat = LlmChat(api_key=EMERGENT_LLM_KEY, session_id=make_id(), system_message=system).with_model("openai", "gpt-5.4-mini")
+        resp = await chat.send_message(UserMessage(text=query))
+        text = resp if isinstance(resp, str) else str(resp)
+        m = re.search(r"\{.*\}", text, re.DOTALL)
+        if m:
+            data = json.loads(m.group(0))
+            fallback.update({k: data.get(k, fallback.get(k)) for k in fallback})
+        return fallback
+    except Exception as e:
+        logger.warning(f"AI parse failed: {e}")
+        return fallback

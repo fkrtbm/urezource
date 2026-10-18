@@ -2,7 +2,7 @@ import { View, Text, StyleSheet, TextInput, FlatList, Pressable, ScrollView, Act
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { Button, Chip } from "@/src/ui";

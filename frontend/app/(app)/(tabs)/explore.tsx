@@ -3,7 +3,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 import { BlurView } from "expo-blur";
 
 import { theme } from "@/src/theme";
@@ -63,7 +63,7 @@ export default function Explore() {
             <Pressable testID="notifications-btn" onPress={() => router.push("/(app)/notifications")} style={styles.iconBtn}>
               <Ionicons name="notifications" size={18} color={theme.colors.onSurface} />
               {unread > 0 && (
-                <View style={styles.badge} testID="notif-badge">
+                <View style={styles.notifBadge} testID="notif-badge">
                   <Text style={styles.badgeCount}>{unread > 9 ? "9+" : unread}</Text>
                 </View>
               )}
@@ -144,14 +144,14 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.sm, backgroundColor: theme.colors.surface, gap: theme.spacing.sm },
   iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.colors.surfaceSecondary, alignItems: "center", justifyContent: "center", position: "relative" },
-  badge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: theme.colors.error, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, borderWidth: 2, borderColor: theme.colors.surface },
+  notifBadge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: theme.colors.error, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, borderWidth: 2, borderColor: theme.colors.surface },
   badgeCount: { color: "#fff", fontSize: 10, fontWeight: "800" },
   badge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 4, backgroundColor: theme.colors.brandTertiary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: theme.radius.pill },
   badgeText: { fontSize: 11, fontWeight: "600", color: theme.colors.onBrandTertiary },
   searchRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, height: 50, marginTop: theme.spacing.sm },
   searchInput: { flex: 1, fontSize: 15, color: theme.colors.onSurface },
   chipRow: { gap: theme.spacing.sm, paddingVertical: theme.spacing.sm, paddingRight: theme.spacing.lg },
-  card: { flex: 1, backgroundColor: theme.colors.surface, borderRadius: theme.radius.lg, overflow: "hidden", borderWidth: 1, borderColor: theme.colors.border },
+  card: { flex: 1, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.lg, overflow: "hidden", borderWidth: 1, borderColor: theme.colors.border },
   cardImg: { height: 100, backgroundColor: theme.colors.brandTertiary, alignItems: "center", justifyContent: "center" },
   cardTitle: { fontSize: 14, fontWeight: "700", color: theme.colors.onSurface, lineHeight: 18 },
   cardMeta: { fontSize: 11, color: theme.colors.onSurfaceSecondary },

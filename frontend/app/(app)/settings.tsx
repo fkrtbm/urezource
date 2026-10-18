@@ -1,13 +1,14 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, Switch, TextInput, ActivityIndicator, Linking, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, Switch, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
 
 import { theme } from "@/src/theme";
 import { Button, Card } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { toast } from "@/src/toast";
 
 export default function Settings() {
   const router = useRouter();
@@ -24,6 +25,43 @@ export default function Settings() {
   // legal modal
   const [showLegal, setShowLegal] = useState<null | "terms" | "privacy">(null);
 
+  // account security
+  const [showPw, setShowPw] = useState(false);
+  const [curPw, setCurPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [newPw2, setNewPw2] = useState("");
+  const [pwErr, setPwErr] = useState("");
+  const [showDelete, setShowDelete] = useState(false);
+  const [delPw, setDelPw] = useState("");
+  const [delErr, setDelErr] = useState("");
+
+  const hasPassword = (user?.auth_providers || ["password"]).includes("password");
+
+  const changePassword = async () => {
+    setPwErr("");
+    if (newPw.length < 6) { setPwErr("New password must be at least 6 characters"); return; }
+    if (newPw !== newPw2) { setPwErr("Passwords don't match"); return; }
+    setSaving("password");
+    try {
+      const data = await api("/auth/change-password", { method: "POST", body: JSON.stringify({ current_password: curPw, new_password: newPw }) });
+      await authStore.saveSession(data); setUser(data.user);
+      setShowPw(false); setCurPw(""); setNewPw(""); setNewPw2("");
+      toast.success(hasPassword ? "Password changed" : "Password added to your account");
+    } catch (e: any) { setPwErr(e.message); }
+    finally { setSaving(null); }
+  };
+
+  const deleteAccount = async () => {
+    setDelErr(""); setSaving("delete");
+    try {
+      await api("/auth/me", { method: "DELETE", body: JSON.stringify({ password: hasPassword ? delPw : null }) });
+      await authStore.signOut();
+      toast.show("Your account has been deleted. Take care!");
+      router.replace("/(auth)/welcome");
+    } catch (e: any) { setDelErr(e.message); }
+    finally { setSaving(null); }
+  };
+
   useEffect(() => {
     (async () => {
       try { setUser(await api("/auth/me")); } finally { setLoading(false); }
@@ -36,7 +74,7 @@ export default function Settings() {
       const u = await api("/auth/me", { method: "PATCH", body: JSON.stringify({ [key]: value }) });
       setUser(u); await authStore.saveUser(u);
       await Haptics.selectionAsync();
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { toast.error(e.message); }
     finally { setSaving(null); }
   };
 
@@ -55,7 +93,7 @@ export default function Settings() {
       await api("/support", { method: "POST", body: JSON.stringify({ subject, message }) });
       setSupportSent(true); setSubject(""); setMessage("");
       setTimeout(() => { setSupportSent(false); setShowSupport(false); }, 4000);
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { toast.error(e.message); }
     finally { setSaving(null); }
   };
 
@@ -78,17 +116,17 @@ export default function Settings() {
             <ToggleRow
               icon="calendar" label="New bookings" desc="Get notified when someone books your listing"
               value={user.notify_bookings !== false} loading={saving === "notify_bookings"}
-              onChange={(v) => toggle("notify_bookings", v)} testID="toggle-bookings"
+              onChange={(v: boolean) => toggle("notify_bookings", v)} testID="toggle-bookings"
             />
             <ToggleRow
               icon="chatbubble" label="Messages" desc="Get notified when you receive a message"
               value={user.notify_messages !== false} loading={saving === "notify_messages"}
-              onChange={(v) => toggle("notify_messages", v)} testID="toggle-messages"
+              onChange={(v: boolean) => toggle("notify_messages", v)} testID="toggle-messages"
             />
             <ToggleRow
               icon="megaphone" label="Marketing & tips" desc="Occasional updates about new features"
               value={!!user.notify_marketing} loading={saving === "notify_marketing"}
-              onChange={(v) => toggle("notify_marketing", v)} testID="toggle-marketing"
+              onChange={(v: boolean) => toggle("notify_marketing", v)} testID="toggle-marketing"
             />
           </Card>
 
@@ -104,21 +142,53 @@ export default function Settings() {
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.hint}>Dark mode coming soon — your preference is saved.</Text>
+            <Text style={styles.hint}>uRezource currently ships in true-black dark mode. Your preference is saved for when light mode lands.</Text>
           </Card>
 
-          {/* Privacy */}
+          {/* Account & security */}
           <Card>
-            <Text style={styles.sectionTitle}>Privacy</Text>
-            <Text style={styles.sectionSub}>Your data belongs to you.</Text>
-            <Pressable onPress={() => Linking.openURL("mailto:privacy@urezource.example?subject=Data%20export%20request")} style={styles.linkRow} testID="privacy-export">
+            <Text style={styles.sectionTitle}>Account & security</Text>
+            <Text style={styles.sectionSub}>Signed in as {user.email}{(user.auth_providers || []).length ? ` · via ${(user.auth_providers || []).join(", ")}` : ""}</Text>
+            {!showPw ? (
+              <Pressable onPress={() => setShowPw(true)} style={styles.linkRow} testID="change-password-btn">
+                <Text style={styles.linkText}>{hasPassword ? "Change password" : "Add a password"}</Text>
+                <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+              </Pressable>
+            ) : (
+              <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.md }} testID="change-password-form">
+                {hasPassword && <TextInput testID="cur-password" style={styles.input} placeholder="Current password" placeholderTextColor={theme.colors.muted} value={curPw} onChangeText={setCurPw} secureTextEntry />}
+                <TextInput testID="new-password" style={styles.input} placeholder="New password (min 6 chars)" placeholderTextColor={theme.colors.muted} value={newPw} onChangeText={setNewPw} secureTextEntry />
+                <TextInput testID="new-password2" style={styles.input} placeholder="Confirm new password" placeholderTextColor={theme.colors.muted} value={newPw2} onChangeText={setNewPw2} secureTextEntry />
+                {pwErr ? <Text style={{ color: theme.colors.error, fontSize: 13, fontWeight: "600" }} testID="pw-error">{pwErr}</Text> : null}
+                <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                  <Button title="Cancel" variant="outline" onPress={() => { setShowPw(false); setPwErr(""); }} style={{ flex: 1 }} />
+                  <Button title="Save" onPress={changePassword} loading={saving === "password"} style={{ flex: 1 }} testID="save-password-btn" />
+                </View>
+              </View>
+            )}
+            <Pressable onPress={() => { setSubject("Data export request"); setMessage("Please send me a copy of the personal data uRezource holds about my account."); setShowSupport(true); }} style={styles.linkRow} testID="privacy-export">
               <Text style={styles.linkText}>Request my data</Text>
               <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
             </Pressable>
-            <Pressable onPress={() => Linking.openURL("mailto:privacy@urezource.example?subject=Delete%20my%20account")} style={styles.linkRow} testID="privacy-delete">
-              <Text style={[styles.linkText, { color: theme.colors.error }]}>Delete my account</Text>
-              <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
-            </Pressable>
+            {!showDelete ? (
+              <Pressable onPress={() => setShowDelete(true)} style={styles.linkRow} testID="privacy-delete">
+                <Text style={[styles.linkText, { color: theme.colors.error }]}>Delete my account</Text>
+                <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+              </Pressable>
+            ) : (
+              <View style={styles.dangerBox} testID="delete-account-form">
+                <Text style={styles.dangerTitle}>Delete account?</Text>
+                <Text style={styles.dangerText}>This hides your listings, removes your saved items and signs you out everywhere. It cannot be undone.</Text>
+                {hasPassword && <TextInput testID="delete-password" style={styles.input} placeholder="Confirm your password" placeholderTextColor={theme.colors.muted} value={delPw} onChangeText={setDelPw} secureTextEntry />}
+                {delErr ? <Text style={{ color: theme.colors.error, fontSize: 13, fontWeight: "600" }} testID="delete-error">{delErr}</Text> : null}
+                <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+                  <Button title="Keep my account" variant="outline" onPress={() => { setShowDelete(false); setDelErr(""); }} style={{ flex: 1 }} testID="cancel-delete-btn" />
+                  <Pressable onPress={deleteAccount} disabled={saving === "delete" || (hasPassword && !delPw)} style={[styles.deleteBtn, { opacity: (hasPassword && !delPw) ? 0.4 : 1 }]} testID="confirm-delete-btn">
+                    {saving === "delete" ? <ActivityIndicator color={theme.colors.onSurface} /> : <Text style={styles.deleteBtnText}>Delete forever</Text>}
+                  </Pressable>
+                </View>
+              </View>
+            )}
           </Card>
 
           {/* Support */}
@@ -281,8 +351,13 @@ const styles = StyleSheet.create({
   linkText: { fontSize: 14, fontWeight: "600", color: theme.colors.onSurface },
   input: { minHeight: 48, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.md, fontSize: 14, color: theme.colors.onSurface },
   successBox: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, padding: theme.spacing.md, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.md, marginTop: theme.spacing.md },
+  dangerBox: { marginTop: theme.spacing.md, padding: theme.spacing.md, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.colors.error, gap: theme.spacing.sm },
+  dangerTitle: { fontSize: 15, fontWeight: "800", color: theme.colors.error },
+  dangerText: { fontSize: 13, color: theme.colors.onSurfaceSecondary, lineHeight: 18 },
+  deleteBtn: { flex: 1, height: 54, borderRadius: theme.radius.pill, backgroundColor: theme.colors.error, alignItems: "center", justifyContent: "center" },
+  deleteBtnText: { fontSize: 15, fontWeight: "700", color: theme.colors.onSurface },
   version: { textAlign: "center", color: theme.colors.muted, fontSize: 12, marginTop: theme.spacing.lg },
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: theme.colors.surface },
+  overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.colors.surface },
   overlayContent: { flex: 1 },
   legalTitle: { fontSize: 20, fontWeight: "800", color: theme.colors.onSurface },
   legalMeta: { fontSize: 12, color: theme.colors.muted },

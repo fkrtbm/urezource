@@ -1,12 +1,13 @@
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCallback, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { Chip } from "@/src/ui";
 import { api } from "@/src/api";
+import { toast } from "@/src/toast";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
 
@@ -14,12 +15,15 @@ export default function Bookings() {
   const [role, setRole] = useState<"customer" | "provider">("customer");
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const router = useRouter();
 
-  useFocusEffect(useCallback(() => {
-    setLoading(true);
-    api(`/bookings?role=${role}`).then((d) => { setItems(d); setLoading(false); });
-  }, [role]));
+  const load = useCallback(async () => {
+    try { setItems(await api(`/bookings?role=${role}`)); }
+    catch (e: any) { toast.error(e.message); }
+    finally { setLoading(false); setRefreshing(false); }
+  }, [role]);
+  useFocusEffect(useCallback(() => { setLoading(true); load(); }, [load]));
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="bookings-screen">
@@ -36,6 +40,7 @@ export default function Bookings() {
           data={items}
           keyExtractor={(x) => x.id}
           contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: 120 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={theme.colors.brandPrimary} />}
           ListEmptyComponent={
             <View style={styles.empty} testID="bookings-empty">
               <Ionicons name="calendar-outline" size={60} color={theme.colors.brandPrimary} />
@@ -52,8 +57,8 @@ export default function Bookings() {
                   <View style={[styles.pill, { backgroundColor: statusColor(item.status).bg }]}>
                     <Text style={[styles.pillText, { color: statusColor(item.status).fg }]}>{item.status.toUpperCase()}</Text>
                   </View>
-                  <View style={[styles.pill, { backgroundColor: item.payment_status === "paid" ? "#DEE8DD" : theme.colors.surfaceSecondary }]}>
-                    <Text style={[styles.pillText, { color: item.payment_status === "paid" ? theme.colors.brand : theme.colors.onSurfaceSecondary }]}>{item.payment_status.toUpperCase()}</Text>
+                  <View style={[styles.pill, { backgroundColor: item.payment_status === "paid" ? theme.colors.brandTertiary : theme.colors.surfaceTertiary }]}>
+                    <Text style={[styles.pillText, { color: item.payment_status === "paid" ? theme.colors.brandPrimary : item.payment_status === "refunded" ? theme.colors.warning : theme.colors.onSurfaceSecondary }]}>{item.payment_status.toUpperCase()}</Text>
                   </View>
                 </View>
               </View>
@@ -71,11 +76,10 @@ export default function Bookings() {
 
 function statusColor(s: string) {
   switch (s) {
-    case "pending": return { bg: "#FFF1D6", fg: "#8B6A1F" };
-    case "confirmed": return { bg: "#DEE8DD", fg: theme.colors.brand };
-    case "completed": case "reviewed": return { bg: "#DEE8DD", fg: theme.colors.brand };
-    case "cancelled": return { bg: "#FADCDC", fg: theme.colors.error };
-    default: return { bg: theme.colors.surfaceSecondary, fg: theme.colors.onSurfaceSecondary };
+    case "pending": return { bg: "rgba(232,178,85,0.18)", fg: theme.colors.warning };
+    case "confirmed": case "completed": case "reviewed": return { bg: theme.colors.brandTertiary, fg: theme.colors.brandPrimary };
+    case "cancelled": return { bg: "rgba(229,102,102,0.18)", fg: theme.colors.error };
+    default: return { bg: theme.colors.surfaceTertiary, fg: theme.colors.onSurfaceSecondary };
   }
 }
 
@@ -83,7 +87,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { padding: theme.spacing.lg },
   h1: { fontSize: 28, fontWeight: "800", color: theme.colors.onSurface, letterSpacing: -0.5 },
-  card: { flexDirection: "row", padding: theme.spacing.lg, backgroundColor: theme.colors.surface, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, gap: theme.spacing.md },
+  card: { flexDirection: "row", padding: theme.spacing.lg, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border, gap: theme.spacing.md },
   title: { fontSize: 15, fontWeight: "700", color: theme.colors.onSurface },
   meta: { fontSize: 13, color: theme.colors.onSurfaceSecondary },
   pill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: theme.radius.pill },

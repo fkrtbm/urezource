@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons, { type IoniconsIconName } from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
@@ -12,7 +12,7 @@ import { authStore } from "@/src/api";
 
 type Role = "rezourcing" | "rezourcer" | "rezourceful";
 
-const ROLES: { key: Role; title: string; sub: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+const ROLES: { key: Role; title: string; sub: string; icon: IoniconsIconName }[] = [
   { key: "rezourcing", title: "Rezourcing", sub: "I'm providing / lending services", icon: "briefcase" },
   { key: "rezourcer", title: "Rezourcer", sub: "I'm looking for services & gear", icon: "search" },
   { key: "rezourceful", title: "Rezourceful", sub: "I do both — provide & seek", icon: "sync" },
@@ -96,8 +96,8 @@ const styles = StyleSheet.create({
     height: 220, borderRadius: theme.radius.lg, overflow: "hidden",
     marginBottom: theme.spacing.xl, position: "relative",
   },
-  heroImg: { ...StyleSheet.absoluteFillObject },
-  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(28,29,26,0.55)" },
+  heroImg: StyleSheet.absoluteFill,
+  scrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(28,29,26,0.55)" },
   heroContent: { flex: 1, justifyContent: "flex-end", padding: theme.spacing.lg, gap: theme.spacing.sm },
   tagline: { color: "#FDFBF7", fontSize: 15, lineHeight: 20 },
   heading: { fontSize: 26, fontWeight: "800", color: theme.colors.onSurface, letterSpacing: -0.5 },

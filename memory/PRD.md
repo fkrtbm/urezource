@@ -43,3 +43,13 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - 80+ Canadian post-secondary institutions across all provinces
 - 15 categories (services, rentals, guides)
 - 4 demo users (admin + 3 students), 5 listings, 2 guides
+
+
+## Status (Iterations 5–6)
+- **Auth**: forgot password (emailed reset link → /reset-password?token), change password, delete account (soft, revokes all tokens via JWT `ver` claim), Emergent Google sign-in (POST /auth/session), Sign in with Apple (POST /auth/apple, iOS native build only)
+- **Jev (TypeSafe) fast decisions**: listing/guide moderation hold (admin Safety review queue approve/remove), chat scam guard banner, review spam filter, guide auto-tags ✨ (report triage declined by user)
+- **Practical features**: edit/pause/delete listings (My Listings), public user profiles, guides search + tag chips + bookmarks, Saved (favourites + guides), booking cancel with refund, pull-to-refresh, empty states, global toasts, offline banner, 401 → login
+- **Backend** split into core/models/services/moderation/jev/seed + routes/{auth,listings,bookings,guides,messages,community,admin}; 94 pytest tests passing
+- **Expo SDK 57** (RN 0.86, React 19.2); icons via @react-native-vector-icons/ionicons; expo-doctor 20/20
+- **EAS build fix**: `app.config.js` wires `google-services.json` only when present (deploy flow supplies it for push)
+- Store-readiness notes: push needs Firebase file via Publish flow; a hosted privacy-policy URL is needed for store metadata

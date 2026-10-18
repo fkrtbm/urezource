@@ -10,6 +10,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { theme } from "@/src/theme";
+import { ToastProvider, toast } from "@/src/toast";
+import { authStore } from "@/src/api";
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();
@@ -41,6 +43,12 @@ export default function RootLayout() {
   const router = useRouter();
 
   useEffect(() => { if (loaded || error) SplashScreen.hideAsync(); }, [loaded, error]);
+
+  // Expired/invalid session anywhere in the app → back to login
+  useEffect(() => {
+    authStore.onUnauthorized(() => { toast.error("Your session expired. Please log in again."); router.replace("/(auth)/login"); });
+    return () => authStore.onUnauthorized(null);
+  }, [router]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -83,6 +91,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <SafeAreaProvider>
+        <ToastProvider>
         <StatusBar barStyle="light-content" backgroundColor={theme.colors.surface} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.surface } }}>
           <Stack.Screen name="index" />
@@ -90,6 +99,7 @@ export default function RootLayout() {
           <Stack.Screen name="(app)" />
           <Stack.Screen name="listing/[id]" options={{ presentation: "card" }} />
         </Stack>
+        </ToastProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

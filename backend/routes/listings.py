@@ -1,0 +1,186 @@
+"""Listings, favorites, reviews, share links."""
+from __future__ import annotations
+
+from html import escape
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+
+from core import db, now, make_id, strip_id, get_current_user, PUBLIC_APP_URL
+from models import ListingIn, ListingUpdateIn, ReviewIn
+from moderation import moderate_listing, screen_review
+
+router = APIRouter(tags=["listings"])
+
+
+async def _owned_listing(listing_id: str, user: dict) -> dict:
+    listing = await db.listings.find_one({"id": listing_id})
+    if not listing or listing.get("status") == "deleted":
+        raise HTTPException(404, "Listing not found")
+    if listing["provider_id"] != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "Not your listing")
+    return listing
+
+
+@router.get("/listings")
+async def list_listings(q: str = "", category_slug: str = "", listing_type: str = "",
+                        institution_id: str = "", province: str = "", limit: int = 50):
+    query: dict = {"status": "active"}
+    if category_slug:
+        query["category_slug"] = category_slug
+    if listing_type:
+        query["listing_type"] = listing_type
+    if institution_id:
+        query["institution_id"] = institution_id
+    if q:
+        query["$or"] = [{"title": {"$regex": q, "$options": "i"}}, {"description": {"$regex": q, "$options": "i"}}]
+    return await db.listings.find(query, {"_id": 0}).sort("created_at", -1).limit(min(limit, 100)).to_list(100)
+
+
+@router.get("/my/listings")
+async def my_listings(user: dict = Depends(get_current_user)):
+    return await db.listings.find({"provider_id": user["id"], "status": {"$ne": "deleted"}}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@router.get("/listings/{listing_id}")
+async def get_listing(listing_id: str):
+    doc = await db.listings.find_one({"id": listing_id, "status": {"$ne": "deleted"}}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "Listing not found")
+    return doc
+
+
+@router.post("/listings")
+async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)):
+    doc = {
+        "id": make_id(), "provider_id": user["id"], "provider_name": user["display_name"],
+        "institution_id": user.get("institution_id"), "institution_name": user.get("institution_name"),
+        **body.model_dump(),
+        "status": "active", "rating_avg": 0.0, "rating_count": 0, "created_at": now(),
+    }
+    doc.update(await moderate_listing(f"{body.title}\n{body.description}", doc["id"], "listing", user["id"]))
+    await db.listings.insert_one(doc)
+    return strip_id(doc)
+
+
+@router.patch("/listings/{listing_id}")
+async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = Depends(get_current_user)):
+    listing = await _owned_listing(listing_id, user)
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    if "status" in updates and listing.get("status") == "held":
+        updates.pop("status")  # held listings are released only by admins
+    if "title" in updates or "description" in updates:
+        text = f"{updates.get('title', listing['title'])}\n{updates.get('description', listing['description'])}"
+        updates.update(await moderate_listing(text, listing_id, "listing", user["id"]))
+    updates["updated_at"] = now()
+    await db.listings.update_one({"id": listing_id}, {"$set": updates})
+    return await db.listings.find_one({"id": listing_id}, {"_id": 0})
+
+
+@router.delete("/listings/{listing_id}")
+async def delete_listing(listing_id: str, user: dict = Depends(get_current_user)):
+    await _owned_listing(listing_id, user)
+    await db.listings.update_one({"id": listing_id}, {"$set": {"status": "deleted", "deleted_at": now()}})
+    await db.favorites.delete_many({"listing_id": listing_id})
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- favorites
+@router.post("/favorites/{listing_id}")
+async def toggle_favorite(listing_id: str, user: dict = Depends(get_current_user)):
+    existing = await db.favorites.find_one({"user_id": user["id"], "listing_id": listing_id})
+    if existing:
+        await db.favorites.delete_one({"_id": existing["_id"]})
+        return {"favorited": False}
+    await db.favorites.insert_one({"id": make_id(), "user_id": user["id"], "listing_id": listing_id, "created_at": now()})
+    return {"favorited": True}
+
+
+@router.get("/favorites")
+async def get_favorites(user: dict = Depends(get_current_user)):
+    favs = await db.favorites.find({"user_id": user["id"]}, {"_id": 0}).to_list(200)
+    ids = [f["listing_id"] for f in favs]
+    return await db.listings.find({"id": {"$in": ids}, "status": "active"}, {"_id": 0}).to_list(200)
+
+
+@router.get("/favorites/ids")
+async def favorite_ids(user: dict = Depends(get_current_user)):
+    favs = await db.favorites.find({"user_id": user["id"]}, {"_id": 0, "listing_id": 1}).to_list(500)
+    return {"ids": [f["listing_id"] for f in favs]}
+
+
+# ---------------------------------------------------------------- reviews
+@router.post("/reviews")
+async def create_review(body: ReviewIn, user: dict = Depends(get_current_user)):
+    booking = await db.bookings.find_one({"id": body.booking_id})
+    if not booking:
+        raise HTTPException(404, "Booking not found")
+    if booking["customer_id"] != user["id"]:
+        raise HTTPException(403, "Only the customer can review")
+    if booking["status"] != "completed":
+        raise HTTPException(400, "Booking must be completed before reviewing")
+    if await db.reviews.find_one({"booking_id": body.booking_id}):
+        raise HTTPException(409, "Already reviewed")
+    doc = {
+        "id": make_id(), "booking_id": body.booking_id,
+        "listing_id": booking["listing_id"], "provider_id": booking["provider_id"],
+        "reviewer_id": user["id"], "reviewer_name": user["display_name"],
+        "rating": body.rating, "comment": body.comment, "created_at": now(), "status": "published",
+    }
+    doc.update(await screen_review(body.comment, doc["id"], user["id"]))
+    await db.reviews.insert_one(doc)
+    await _recompute_rating(booking["listing_id"])
+    await db.bookings.update_one({"id": body.booking_id}, {"$set": {"status": "reviewed"}})
+    return strip_id(doc)
+
+
+async def _recompute_rating(listing_id: str) -> None:
+    revs = await db.reviews.find({"listing_id": listing_id, "status": "published"}).to_list(1000)
+    avg = round(sum(r["rating"] for r in revs) / len(revs), 2) if revs else 0.0
+    await db.listings.update_one({"id": listing_id}, {"$set": {"rating_avg": avg, "rating_count": len(revs)}})
+
+
+@router.get("/listings/{listing_id}/reviews")
+async def listing_reviews(listing_id: str):
+    return await db.reviews.find({"listing_id": listing_id, "status": "published"}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+# ---------------------------------------------------------------- share
+@router.get("/share/listing/{listing_id}")
+async def share_listing_page(listing_id: str):
+    l = await db.listings.find_one({"id": listing_id, "status": "active"})
+    if not l:
+        return Response(content="<h1>Listing not found</h1>", media_type="text/html", status_code=404)
+    price = "Free" if l["price_cents"] == 0 else f"${l['price_cents']/100:.0f} {l['currency'].upper()}"
+    desc = escape((l.get("description") or "")[:180])
+    title = escape(l["title"])
+    provider = escape(l.get("provider_name") or "")
+    inst = escape(l.get("institution_name") or "")
+    deep_link = f"{PUBLIC_APP_URL}/listing/{listing_id}"
+    html = f"""<!doctype html><html><head>
+<meta charset="utf-8">
+<title>{title} · uRezource</title>
+<meta property="og:title" content="{title} · uRezource">
+<meta property="og:description" content="{price} — {desc} — by {provider}{' at ' + inst if inst else ''}">
+<meta property="og:url" content="{deep_link}">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="1;url={deep_link}">
+<style>body{{font-family:-apple-system,sans-serif;padding:32px;max-width:600px;margin:auto;background:#000;color:#F5F3EE}}
+h1{{color:#7BAF77}} .price{{font-size:24px;font-weight:800;color:#7BAF77}}
+a{{display:inline-block;margin-top:24px;padding:14px 24px;background:#7BAF77;color:#0A0A0A;border-radius:999px;text-decoration:none;font-weight:700}}</style>
+</head><body>
+<h1>uRezource</h1>
+<h2>{title}</h2>
+<div class="price">{price}</div>
+<p>{desc}</p>
+<p><em>by {provider}{' at ' + inst if inst else ''}</em></p>
+<a href="{deep_link}">Open in uRezource →</a>
+</body></html>"""
+    return Response(content=html, media_type="text/html")
+
+
+@router.get("/listings/{listing_id}/share")
+async def get_share_link(listing_id: str):
+    if not await db.listings.find_one({"id": listing_id, "status": "active"}):
+        raise HTTPException(404)
+    return {"url": f"{PUBLIC_APP_URL}/api/share/listing/{listing_id}", "deep_link": f"{PUBLIC_APP_URL}/listing/{listing_id}"}

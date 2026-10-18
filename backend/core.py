@@ -1,0 +1,121 @@
+"""Shared config, database handle, and auth helpers for the uRezource API."""
+from __future__ import annotations
+
+import os
+import uuid
+import logging
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Optional
+
+import jwt
+import stripe
+from dotenv import load_dotenv
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from motor.motor_asyncio import AsyncIOMotorClient
+from pwdlib import PasswordHash
+
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / ".env")
+
+MONGO_URL = os.environ["MONGO_URL"]
+DB_NAME = os.environ["DB_NAME"]
+JWT_SECRET = os.environ["JWT_SECRET"]
+JWT_ISSUER = os.environ.get("JWT_ISSUER", "urezource-api")
+ACCESS_TOKEN_MINUTES = int(os.environ.get("ACCESS_TOKEN_MINUTES", "10080"))
+PLATFORM_FEE_BPS = int(os.environ.get("PLATFORM_FEE_BPS", "2000"))
+EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
+EMERGENT_EMAIL_KEY = os.environ.get("EMERGENT_EMAIL_KEY", "")
+EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "uRezource")
+STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+PUBLIC_APP_URL = os.environ.get("PUBLIC_APP_URL", "")
+APP_NAME = os.environ.get("APP_NAME", "urezource")
+EMERGENT_PUSH_KEY = os.environ.get("EMERGENT_PUSH_KEY", "placeholder")
+
+# Integration proxy base URLs are constants per the playbooks (survive deployment).
+INTEGRATIONS_BASE_URL = "https://integrations.emergentagent.com"
+PUSH_BASE_URL = INTEGRATIONS_BASE_URL
+EMAIL_BASE_URL = INTEGRATIONS_BASE_URL
+STORAGE_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or INTEGRATIONS_BASE_URL
+STORAGE_URL = STORAGE_BASE.rstrip("/") + "/objstore/api/v1/storage"
+
+STRIPE_CONFIGURED = bool(STRIPE_API_KEY and STRIPE_API_KEY != "sk_test_emergent")
+if STRIPE_API_KEY:
+    stripe.api_key = STRIPE_API_KEY
+
+client = AsyncIOMotorClient(MONGO_URL)
+db = client[DB_NAME]
+
+pw = PasswordHash.recommended()
+bearer = HTTPBearer(auto_error=False)
+logger = logging.getLogger("urezource")
+logging.basicConfig(level=logging.INFO)
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is not None and dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def make_id() -> str:
+    return str(uuid.uuid4())
+
+
+def make_token(user: dict) -> str:
+    """JWT carries the user's token_version; bumping it (password change/reset/delete) revokes all older tokens."""
+    n = now()
+    return jwt.encode(
+        {"sub": user["id"], "iss": JWT_ISSUER, "iat": n, "exp": n + timedelta(minutes=ACCESS_TOKEN_MINUTES),
+         "ver": int(user.get("token_version", 0))},
+        JWT_SECRET, algorithm="HS256",
+    )
+
+
+def strip_id(doc: dict) -> dict:
+    if doc is None:
+        return doc
+    doc.pop("_id", None)
+    doc.pop("hashed_password", None)
+    return doc
+
+
+def public_user(u: dict) -> dict:
+    """Fields of a user that are safe to show to other users."""
+    return {
+        "id": u["id"], "display_name": u["display_name"], "avatar_url": u.get("avatar_url"),
+        "bio": u.get("bio", ""), "institution_id": u.get("institution_id"),
+        "institution_name": u.get("institution_name"), "verified_school": bool(u.get("verified_school")),
+        "role_mode": u.get("role_mode"), "created_at": u.get("created_at"),
+    }
+
+
+async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> dict:
+    err = HTTPException(status_code=401, detail="Invalid or expired token")
+    if not creds:
+        raise err
+    try:
+        payload = jwt.decode(creds.credentials, JWT_SECRET, algorithms=["HS256"], issuer=JWT_ISSUER)
+    except jwt.PyJWTError:
+        raise err
+    uid = payload.get("sub")
+    if not uid:
+        raise err
+    user = await db.users.find_one({"id": uid})
+    if not user or user.get("status") == "deleted":
+        raise err
+    if int(payload.get("ver", 0)) != int(user.get("token_version", 0)):
+        raise err  # revoked by a password change / reset / account deletion
+    return user
+
+
+async def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin only")
+    return user

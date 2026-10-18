@@ -1,13 +1,13 @@
 import { Tabs } from "expo-router";
 import { View, StyleSheet, Pressable, Platform, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons, { type IoniconsIconName } from "@react-native-vector-icons/ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
 import { theme } from "@/src/theme";
 
-const ICONS: Record<string, { active: keyof typeof Ionicons.glyphMap; inactive: keyof typeof Ionicons.glyphMap }> = {
+const ICONS: Record<string, { active: IoniconsIconName; inactive: IoniconsIconName }> = {
   explore:  { active: "compass",     inactive: "compass-outline" },
   guides:   { active: "book",        inactive: "book-outline" },
   bookings: { active: "calendar",    inactive: "calendar-outline" },
@@ -74,9 +74,8 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   pillShadow: {
-    // Subtle floating shadow
-    shadowColor: "#000", shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5, shadowRadius: 16, elevation: 12,
+    // Subtle floating shadow (RN 0.86 boxShadow works natively + on web)
+    boxShadow: "0 8px 16px rgba(0,0,0,0.5)", elevation: 12,
     borderRadius: theme.radius.pill,
   },
   pill: {

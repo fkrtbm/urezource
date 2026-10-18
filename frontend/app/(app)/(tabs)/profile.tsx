@@ -1,15 +1,16 @@
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, TextInput, Platform } from "react-native";
+import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 import * as WebBrowser from "expo-web-browser";
 
 import { theme } from "@/src/theme";
 import { Chip, Card, Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
+import { toast } from "@/src/toast";
 
 export default function Profile() {
   const router = useRouter();
@@ -53,7 +54,7 @@ export default function Profile() {
         const u = await api("/auth/me", { method: "PATCH", body: JSON.stringify({ avatar_url: r.id }) });
         setUser(u); await authStore.saveUser(u);
       }
-    } catch (e: any) { alert(e.message); }
+    } catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   };
 
@@ -63,9 +64,7 @@ export default function Profile() {
       const r = await api("/stripe/connect/onboarding", { method: "POST" });
       await WebBrowser.openBrowserAsync(r.url);
       setTimeout(async () => { const s = await api("/stripe/connect/status"); setStripeStatus(s); }, 1500);
-    } catch (e: any) {
-      if (Platform.OS === "web") window.alert(e.message); else alert(e.message);
-    }
+    } catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   };
 
@@ -86,7 +85,7 @@ export default function Profile() {
   };
 
   const logout = async () => {
-    await authStore.clearToken(); await authStore.clearUser();
+    await authStore.signOut();
     router.replace("/(auth)/login");
   };
 
@@ -102,7 +101,7 @@ export default function Profile() {
             ) : (
               <Text style={styles.avatarTextLg}>{user.display_name[0]?.toUpperCase()}</Text>
             )}
-            <View style={styles.editBadge}><Ionicons name="camera" size={12} color="#fff" /></View>
+            <View style={styles.editBadge}><Ionicons name="camera" size={12} color={theme.colors.onSurfaceInverse} /></View>
           </Pressable>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Text style={styles.name}>{user.display_name}</Text>
@@ -193,22 +192,35 @@ export default function Profile() {
             </Pressable>
           </View>
           {myListings.length === 0 ? <Text style={styles.sectionSub}>You haven't posted any listings yet.</Text> :
-            myListings.slice(0, 5).map((l) => (
+            myListings.slice(0, 3).map((l) => (
               <Pressable key={l.id} onPress={() => router.push(`/listing/${l.id}`)} style={styles.myListing}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.mlTitle}>{l.title}</Text>
-                  <Text style={styles.mlMeta}>{l.rating_count} reviews · {l.status}</Text>
+                  <Text style={styles.mlMeta}>{l.rating_count} reviews · {l.status === "held" ? "in review" : l.status}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
               </Pressable>
             ))
           }
+          <Button title="Manage listings" variant="outline" onPress={() => router.push("/(app)/my-listings" as any)} style={{ marginTop: theme.spacing.md, height: 44 }} testID="manage-listings-btn" />
         </Card>
+
+        <Pressable testID="saved-btn" onPress={() => router.push("/(app)/saved" as any)} style={styles.settingsRow}>
+          <View style={styles.settingsIcon}><Ionicons name="heart" size={18} color={theme.colors.error} /></View>
+          <Text style={styles.settingsLabel}>Saved listings & guides</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+        </Pressable>
+
+        <Pressable testID="public-profile-btn" onPress={() => router.push(`/(app)/user/${user.id}` as any)} style={styles.settingsRow}>
+          <View style={styles.settingsIcon}><Ionicons name="eye" size={18} color={theme.colors.onSurface} /></View>
+          <Text style={styles.settingsLabel}>View my public profile</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+        </Pressable>
 
         {user.role === "admin" && (
           <Pressable testID="admin-btn" onPress={() => router.push("/(app)/admin")} style={styles.settingsRow}>
-            <View style={[styles.settingsIcon, { backgroundColor: "#EDE0F5" }]}>
-              <Ionicons name="shield-checkmark" size={18} color="#6B4A9E" />
+            <View style={styles.settingsIcon}>
+              <Ionicons name="shield-checkmark" size={18} color={theme.colors.brandSecondary} />
             </View>
             <Text style={styles.settingsLabel}>Admin Dashboard</Text>
             <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
@@ -216,7 +228,7 @@ export default function Profile() {
         )}
 
         <Pressable testID="leaderboard-profile-btn" onPress={() => router.push("/(app)/leaderboard")} style={styles.settingsRow}>
-          <View style={[styles.settingsIcon, { backgroundColor: "#FFF1D6" }]}>
+          <View style={styles.settingsIcon}>
             <Ionicons name="trophy" size={18} color={theme.colors.brandSecondary} />
           </View>
           <Text style={styles.settingsLabel}>Campus Leaderboard</Text>
@@ -239,8 +251,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   banner: { alignItems: "center", padding: theme.spacing.xl, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.lg, gap: 6 },
   avatarLg: { width: 88, height: 88, borderRadius: 44, backgroundColor: theme.colors.brandPrimary, alignItems: "center", justifyContent: "center", marginBottom: theme.spacing.sm, overflow: "hidden" },
-  avatarTextLg: { color: "#fff", fontSize: 34, fontWeight: "800" },
-  editBadge: { position: "absolute", right: 2, bottom: 10, width: 26, height: 26, borderRadius: 13, backgroundColor: theme.colors.onSurface, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: theme.colors.brandTertiary },
+  avatarTextLg: { color: theme.colors.onBrandPrimary, fontSize: 34, fontWeight: "800" },
+  editBadge: { position: "absolute", right: 2, bottom: 10, width: 26, height: 26, borderRadius: 13, backgroundColor: theme.colors.surfaceInverse, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: theme.colors.brandTertiary },
   name: { fontSize: 22, fontWeight: "800", color: theme.colors.onSurface },
   email: { fontSize: 13, color: theme.colors.onSurfaceSecondary },
   instBadge: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: theme.colors.surface, paddingHorizontal: 10, paddingVertical: 4, borderRadius: theme.radius.pill, marginTop: theme.spacing.sm },
@@ -252,7 +264,7 @@ const styles = StyleSheet.create({
   myListing: { flexDirection: "row", alignItems: "center", paddingVertical: theme.spacing.md, borderTopWidth: 1, borderTopColor: theme.colors.border, gap: theme.spacing.sm },
   mlTitle: { fontSize: 14, fontWeight: "600", color: theme.colors.onSurface },
   mlMeta: { fontSize: 12, color: theme.colors.onSurfaceSecondary, marginTop: 2 },
-  settingsRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md, padding: theme.spacing.lg, backgroundColor: theme.colors.surface, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border },
+  settingsRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md, padding: theme.spacing.lg, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border },
   settingsIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: theme.colors.surfaceSecondary, alignItems: "center", justifyContent: "center" },
   settingsLabel: { flex: 1, fontSize: 15, fontWeight: "600", color: theme.colors.onSurface },
 });

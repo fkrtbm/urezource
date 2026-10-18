@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="8" failures="4" skipped="0" tests="28" time="11.228" timestamp="2026-10-01T20:21:47.542170+00:00" hostname="agent-env-69380898-736f-40d0-b5ed-35da0ac1f3a8"><testcase classname="tests.test_iteration5_features.TestForgotPassword" name="test_known_email_returns_ok" time="0.290" /><testcase classname="tests.test_iteration5_features.TestForgotPassword" name="test_unknown_email_returns_ok" time="0.117" /><testcase classname="tests.test_iteration5_features.TestResetPassword" name="test_reset_flow" time="0.757"><failure message="AssertionError: old token still valid: 200&#10;assert 200 == 401&#10; +  where 200 = &lt;Response [200]&gt;.status_code">backend/tests/test_iteration5_features.py:104: in test_reset_flow
+    assert r_old.status_code == 401, f"old token still valid: {r_old.status_code}"
+E   AssertionError: old token still valid: 200
+E   assert 200 == 401
+E    +  where 200 = &lt;Response [200]&gt;.status_code</failure></testcase><testcase classname="tests.test_iteration5_features.TestResetPassword" name="test_expired_token_400" time="0.169"><failure message="AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code">backend/tests/test_iteration5_features.py:118: in test_expired_token_400
+    tok = _login(*SARA)
+          ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</failure></testcase><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_wrong_current" time="0.166"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_change_pw_invalidates_old_token" time="0.159"><failure message="AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code">backend/tests/test_iteration5_features.py:141: in test_change_pw_invalidates_old_token
+    tok = _login(*SARA)
+          ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</failure></testcase><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_delete_throwaway_account" time="1.141"><failure message="assert 500 == 200&#10; +  where 500 = &lt;Response [500]&gt;.status_code">backend/tests/test_iteration5_features.py:178: in test_delete_throwaway_account
+    assert ok.status_code == 200
+E   assert 500 == 200
+E    +  where 500 = &lt;Response [500]&gt;.status_code</failure></testcase><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_session_bogus" time="0.207" /><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_apple_bogus" time="0.110" /><testcase classname="tests.test_iteration5_features.TestListingsPauseAndPatch" name="test_pause_hides_from_public" time="1.848" /><testcase classname="tests.test_iteration5_features.TestListingsPauseAndPatch" name="test_favorites_ids" time="0.195"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_essay_mill_held" time="1.187" /><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_normal_listing_safe" time="0.570" /><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_moderation_remove" time="0.594" /><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_non_admin_moderation_403" time="0.153"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestJevChatGuard" name="test_scam_text_flagged" time="0.635" /><testcase classname="tests.test_iteration5_features.TestJevChatGuard" name="test_normal_text_not_flagged" time="0.571" /><testcase classname="tests.test_iteration5_features.TestJevChatGuard" name="test_conversations_has_unread" time="0.291" /><testcase classname="tests.test_iteration5_features.TestJevReviewSpam" name="test_spammy_review_held" time="0.177"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_search_q" time="0.107" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_filter_tag" time="0.126" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_tags_endpoint" time="0.127" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_bookmark_toggle" time="0.156"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_suggest_tags_housing" time="0.302" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_delete_by_non_author_forbidden" time="0.182"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestBookingsAndProfile" name="test_cancel_paid_refund" time="0.167"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestBookingsAndProfile" name="test_cancel_completed_409" time="0.160"><error message="failed on setup with &quot;AssertionError: login sara@urezource.ca: 401 {&quot;detail&quot;:&quot;Incorrect email or password&quot;}&#10;assert 401 == 200&#10; +  where 401 = &lt;Response [401]&gt;.status_code&quot;">backend/tests/test_iteration5_features.py:55: in sara_token
+    return _login(*SARA)
+           ^^^^^^^^^^^^^
+backend/tests/test_iteration5_features.py:34: in _login
+    assert r.status_code == 200, f"login {email}: {r.status_code} {r.text}"
+E   AssertionError: login sara@urezource.ca: 401 {"detail":"Incorrect email or password"}
+E   assert 401 == 200
+E    +  where 401 = &lt;Response [401]&gt;.status_code</error></testcase><testcase classname="tests.test_iteration5_features.TestBookingsAndProfile" name="test_public_profile" time="0.270" /></testsuite></testsuites>

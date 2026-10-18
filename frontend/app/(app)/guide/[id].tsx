@@ -1,12 +1,13 @@
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextInput, Alert, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import React, { useEffect, useState } from "react";
+import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { api, authStore } from "@/src/api";
 import { Avatar, AvatarStack, Person } from "@/src/Avatars";
+import { toast } from "@/src/toast";
 
 export default function GuideDetail() {
   const { id, missing } = useLocalSearchParams<{ id: string; missing?: string }>();
@@ -14,6 +15,7 @@ export default function GuideDetail() {
   const [guide, setGuide] = useState<any>(null);
   const [me, setMe] = useState<any>(null);
   const [notFound, setNotFound] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [coEmail, setCoEmail] = useState("");
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState("");
@@ -22,7 +24,14 @@ export default function GuideDetail() {
   useEffect(() => {
     authStore.getUser().then(setMe);
     api(`/guides/${id}`).then(setGuide).catch(() => setNotFound(true));
+    api("/guides/bookmarks").then((b) => setSaved(b.ids.includes(id))).catch(() => {});
   }, [id]);
+
+  const toggleSave = async () => {
+    setSaved((s) => !s);
+    try { const r = await api(`/guides/${id}/bookmark`, { method: "POST" }); setSaved(r.bookmarked); toast.success(r.bookmarked ? "Saved to your guides" : "Removed from saved"); }
+    catch (e: any) { setSaved((s) => !s); toast.error(e.message); }
+  };
 
   const isAuthor = !!me && !!guide && guide.author_id === me.id;
   const isCoAuthor = !!me && !!guide && (guide.co_authors || []).some((c: Person) => c.id === me.id);
@@ -65,7 +74,11 @@ export default function GuideDetail() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="guide-detail-screen">
-      <Header onBack={() => router.back()} />
+      <Header onBack={() => router.back()} right={
+        <Pressable onPress={toggleSave} hitSlop={10} testID="guide-bookmark-btn">
+          <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={24} color={theme.colors.brandPrimary} />
+        </Pressable>
+      } />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <View style={styles.cover}>
           <Ionicons name={everyone.length > 1 ? "people" : "book"} size={36} color={theme.colors.brandPrimary} />
@@ -78,7 +91,12 @@ export default function GuideDetail() {
           <AvatarStack people={everyone} size={32} />
           <View style={{ flex: 1 }}>
             <Text style={styles.byline} numberOfLines={2}>
-              By {everyone.map((p) => p.display_name).join(", ")}
+              By {everyone.map((p, i) => (
+                <Text key={p.id}>
+                  {i > 0 ? ", " : ""}
+                  <Text onPress={() => router.push(`/(app)/user/${p.id}` as any)} style={{ color: theme.colors.brandPrimary }} testID={`author-link-${p.id}`}>{p.display_name}</Text>
+                </Text>
+              ))}
             </Text>
             <Text style={styles.meta}>{guide.institution_name ? `${guide.institution_name} · ` : ""}{guide.views} views</Text>
           </View>
@@ -137,12 +155,12 @@ export default function GuideDetail() {
   );
 }
 
-function Header({ onBack }: { onBack: () => void }) {
+function Header({ onBack, right }: { onBack: () => void; right?: React.ReactNode }) {
   return (
     <View style={styles.header}>
       <Pressable onPress={onBack} hitSlop={10} testID="guide-back"><Ionicons name="chevron-back" size={26} color={theme.colors.onSurface} /></Pressable>
       <Text style={styles.headerTitle}>Guide</Text>
-      <View style={{ width: 26 }} />
+      <View style={{ width: 26, alignItems: "flex-end" }}>{right}</View>
     </View>
   );
 }

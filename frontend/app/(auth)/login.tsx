@@ -2,12 +2,13 @@ import { View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform, Scro
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { registerForPush } from "@/src/push";
+import { SocialButtons } from "@/src/SocialButtons";
 
 export default function Login() {
   const router = useRouter();
@@ -42,13 +43,17 @@ export default function Login() {
           <Text style={styles.sub}>Log in to continue rezourcing.</Text>
 
           <View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}>
-            <TextInput testID="login-email" style={styles.input} placeholder="Email" placeholderTextColor={theme.colors.muted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-            <TextInput testID="login-password" style={styles.input} placeholder="Password" placeholderTextColor={theme.colors.muted} value={password} onChangeText={setPassword} secureTextEntry />
+            <TextInput testID="login-email" style={styles.input} placeholder="Email" placeholderTextColor={theme.colors.muted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+            <TextInput testID="login-password" style={styles.input} placeholder="Password" placeholderTextColor={theme.colors.muted} value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" onSubmitEditing={onSubmit} returnKeyType="go" />
+            <Pressable testID="forgot-password-link" onPress={() => router.push({ pathname: "/(auth)/forgot-password", params: { email } } as any)} style={{ alignSelf: "flex-end" }} hitSlop={8}>
+              <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700", fontSize: 13 }}>Forgot password?</Text>
+            </Pressable>
           </View>
           {err ? <Text style={styles.err} testID="login-error">{err}</Text> : null}
 
-          <View style={{ marginTop: theme.spacing.xl }}>
+          <View style={{ marginTop: theme.spacing.lg }}>
             <Button title="Log in" onPress={onSubmit} loading={loading} testID="login-submit-btn" />
+            <View style={{ marginTop: theme.spacing.md }}><SocialButtons /></View>
             <Pressable testID="login-signup-link" onPress={() => router.replace("/(auth)/welcome")} style={{ marginTop: theme.spacing.md, alignItems: "center" }}>
               <Text style={{ color: theme.colors.onSurfaceSecondary }}>
                 New to uRezource? <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700" }}>Sign up</Text>
