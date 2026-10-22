@@ -10,6 +10,7 @@ import * as Clipboard from "expo-clipboard";
 import { theme } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { promptForPushAfterAction } from "@/src/push";
 import { fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
 
@@ -44,6 +45,7 @@ export default function ListingDetail() {
     try {
       const b = await api("/bookings", { method: "POST", body: JSON.stringify({ listing_id: listing.id }) });
       router.push(`/(app)/booking/${b.id}`);
+      promptForPushAfterAction("booking");
     } catch (e: any) { toast.error(e.message); }
     finally { setBooking(false); }
   };
@@ -53,6 +55,7 @@ export default function ListingDetail() {
     try {
       await api("/messages", { method: "POST", body: JSON.stringify({ to_user_id: listing.provider_id, listing_id: listing.id, text: `Hey, interested in "${listing.title}"!` }) });
       router.push("/(app)/(tabs)/messages");
+      promptForPushAfterAction("message");
     } catch (e: any) { toast.error(e.message); }
   };
 

@@ -8,6 +8,7 @@ import dayjs from "dayjs";
 import { theme } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
+import { promptForPushAfterAction } from "@/src/push";
 import { Avatar } from "@/src/Avatars";
 import { toast } from "@/src/toast";
 
@@ -29,6 +30,7 @@ export default function PublicProfile() {
     try {
       await api("/messages", { method: "POST", body: JSON.stringify({ to_user_id: id, text: `Hey ${p.display_name.split(" ")[0]}! 👋` }) });
       router.push("/(app)/(tabs)/messages");
+      promptForPushAfterAction("message");
     } catch (e: any) { toast.error(e.message); }
   };
 

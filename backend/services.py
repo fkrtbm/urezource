@@ -114,13 +114,26 @@ async def send_email(*, to: str, subject: str, html: str) -> Optional[str]:
 
 def email_shell(inner_html: str) -> str:
     """Shared branded wrapper for all transactional templates (server-side only)."""
+    base = PUBLIC_APP_URL.rstrip("/")
+    name = escape(EMAIL_FROM_NAME)
+    if base.startswith("https://"):
+        brand = (f'<img src="{escape(base, quote=True)}/api/brand/logo.png" width="72" height="72" alt="{name}" '
+                 f'style="display:block;margin:0 auto 8px auto;border-radius:16px;border:0">')
+    else:
+        brand = ""
     return (
-        f'<table role="presentation" width="100%"><tr><td style="padding:24px;'
-        f'font-family:Arial,sans-serif;max-width:520px;margin:auto">'
-        f'<h1 style="color:#577A55;margin:0 0 16px 0">{escape(EMAIL_FROM_NAME)}</h1>'
-        f'{inner_html}'
-        f'<p style="font-size:12px;color:#888;margin-top:24px">Sent by {escape(EMAIL_FROM_NAME)}. '
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f4f2">'
+        f'<tr><td style="padding:24px 12px">'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;'
+        f'font-family:Arial,sans-serif">'
+        f'<tr><td style="background:#000000;padding:24px;text-align:center">{brand}'
+        f'<div style="color:#22C55E;font-size:20px;font-weight:800;letter-spacing:0.5px">{name}</div>'
+        f'</td></tr>'
+        f'<tr><td style="padding:24px;color:#111111">{inner_html}'
+        f'<p style="font-size:12px;color:#888;margin-top:24px">Sent by {name}. '
         f'We will never ask for your password by email.</p>'
+        f'</td></tr></table>'
         f'</td></tr></table>'
     )
 

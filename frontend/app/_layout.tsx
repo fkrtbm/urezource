@@ -12,6 +12,7 @@ import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { theme } from "@/src/theme";
 import { ToastProvider, toast } from "@/src/toast";
 import { authStore } from "@/src/api";
+import { AnimatedSplash } from "@/src/AnimatedSplash";
 
 LogBox.ignoreAllLogs(true);
 SplashScreen.preventAutoHideAsync();
@@ -99,6 +100,7 @@ export default function RootLayout() {
           <Stack.Screen name="(app)" />
           <Stack.Screen name="listing/[id]" options={{ presentation: "card" }} />
         </Stack>
+        <AnimatedSplash ready={loaded || !!error} />
         </ToastProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

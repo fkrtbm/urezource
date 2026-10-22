@@ -6,7 +6,10 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
+from pathlib import Path
+
 from fastapi import FastAPI, APIRouter
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from core import client, CORS_ORIGINS
@@ -37,6 +40,13 @@ for r in (auth.router, listings.router, bookings.router, guides.router, messages
 @api.get("/")
 async def root():
     return {"service": "uRezource", "status": "ok"}
+
+
+@api.get("/brand/logo.png")
+async def brand_logo():
+    """Public logo used in transactional email headers."""
+    return FileResponse(Path(__file__).parent / "static" / "logo.png", media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=604800"})
 
 
 app.include_router(api)

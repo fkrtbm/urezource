@@ -60,3 +60,6 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 
 ## Branding
 - uR logo (user-provided) set as app icon, Android adaptive icon, splash (black bg), favicon — assets/images/*
+- Animated splash overlay (src/AnimatedSplash.tsx) fades/scales logo into app after native splash
+- Branded emails: dark header with logo served from GET /api/brand/logo.png (backend/static/logo.png)
+- Push prompt: contextual pre-permission alert after first booking / message sent (src/push.ts promptForPushAfterAction); login only registers silently if already granted; max 2 asks, Open Settings when blocked

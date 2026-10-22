@@ -6,6 +6,7 @@ import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme } from "@/src/theme";
 import { api, authStore } from "@/src/api";
+import { promptForPushAfterAction } from "@/src/push";
 import { toast } from "@/src/toast";
 
 export default function Conversation() {
@@ -41,7 +42,7 @@ export default function Conversation() {
     if (!text.trim() || !otherId || sending) return;
     const t = text.trim();
     setText(""); setSending(true);
-    try { await api("/messages", { method: "POST", body: JSON.stringify({ to_user_id: otherId, text: t }) }); await load(); }
+    try { await api("/messages", { method: "POST", body: JSON.stringify({ to_user_id: otherId, text: t }) }); await load(); promptForPushAfterAction("message"); }
     catch (e: any) { setText(t); toast.error(e.message); }
     finally { setSending(false); }
   };
