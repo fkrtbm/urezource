@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Pressable, Text, ViewStyle, StyleProp, ActivityIndicator, Platform } from "react-native";
+import { View, Pressable, Text, ViewStyle, StyleProp, ActivityIndicator, Platform, Image } from "react-native";
 import { BlurView } from "expo-blur";
 import { theme, themed } from "./theme";
 
@@ -59,6 +59,11 @@ export function Wordmark({ size = 28, color = theme.colors.onSurface }: { size?:
       u<Text style={{ color: theme.colors.brandPrimary }}>Re</Text>zource
     </Text>
   );
+}
+
+const LOGO = require("../assets/images/icon.png");
+export function BrandLogo({ size = 56 }: { size?: number }) {
+  return <Image source={LOGO} style={{ width: size, height: size, borderRadius: size * 0.24 }} accessibilityLabel="uRezource logo" testID="brand-logo" />;
 }
 
 export function GlassBar({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {

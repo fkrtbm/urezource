@@ -74,3 +74,9 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - New-account limits (<7d or unverified): max 3 active listings, provider bookings ≤ $150; verified-first listing ranking
 - Weekly availability + slot picker (services), date range (rentals); GET /listings/{id}/slots
 - Receipt email includes tip; alert prefs notify_guides / notify_receipts
+
+## Phase 2 (partial) — built
+- Make an Offer on every paid listing (routes/market.py): offers with counter-offers (turn-based), accept locks price (accepted_cents), book with offer_id at the offer price (offer → booked). Screens: (app)/offers.tsx, OfferCard/MakeOfferSheet in src/offers.tsx, listing detail "Make an offer"
+- Saved searches: /saved-searches CRUD, fan-out notification kind saved_search (in-app + push) on new active listing or admin approval. Explore bell button, (app)/saved-searches.tsx
+- uR logo (BrandLogo) on welcome/login/signup; full-screen YouTube-style splash zoom (src/AnimatedSplash.tsx)
+- Payments: user chose Stripe (not Square) but skipped key entry → still demo mode. When key added: also create webhook endpoint + STRIPE_WEBHOOK_SECRET

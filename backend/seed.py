@@ -6,6 +6,8 @@ from institutions_seed import CANADIAN_INSTITUTIONS, CATEGORIES
 
 
 async def ensure_indexes() -> None:
+    await db.offers.create_index([("listing_id", 1), ("buyer_id", 1), ("status", 1)])
+    await db.saved_searches.create_index([("user_id", 1)])
     await db.blocks.create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)
     await db.bookings.create_index([("payout_status", 1), ("release_at", 1)])
     await db.disputes.create_index([("status", 1), ("created_at", -1)])

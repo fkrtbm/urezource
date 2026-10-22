@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 10 (Make an Offer + Saved Searches + uR logo) backend 100% pass (12/12 in test_iteration10_offers_saved_searches.py). Full flow verified end-to-end: Sara offers $20 on Maya's $30 service listing (pending, turn=maya); duplicate open offer -> 409; wrong-turn counter by Sara -> 409; above-list counter -> 400; Maya counters $25 (turn flips to sara); Sara accepts (status=accepted, accepted_cents=2500); POST /bookings with offer_id -> booking.amount_cents=2500 AND offer becomes status='booked' with booking_id set; reusing booked offer -> 409; pending offer -> booking -> 409; buyer declining while waiting -> status='withdrawn'; seller declining -> status='declined'; own listing/free listing/at-or-above-list all 400; amount_cents<100 returns 422 (Pydantic Field). Saved searches: empty 400, dedupe returns existing id, GET lists, DELETE removes. Fan-out alert verified: Maya creates matching 'match_token chair' listing (held then approved via admin) -> within ~2.5s Sara receives a notification with kind='saved_search' and link='/listing/{id}'; non-matching listing produces no saved_search alert. FRONTEND smoke on mobile 390x844: animated-splash appears and disappears within ~2.5s; brand-logo visible on welcome, login (screenshot confirmed), and signup; Explore -> typing 'bike' in 'What do you need today?' makes save-search-btn (bell) VISIBLE in top-right of the search bar (screenshot); Profile -> offers-btn FOUND, saved-searches-btn FOUND; Search alerts screen lists saved items with trash icon per item (saved-search-* card and delete work); Offers screen shows Sent tab (offers-tab-sent/received), 'Booked' status for consumed offer, 'Accepted — price locked' with offer-book-{id} 'Book at $25.00' button all rendered. All critical testIDs grep-verified in source: brand-logo (src/ui.tsx:66), animated-splash (src/AnimatedSplash.tsx:39), save-search-btn (explore.tsx), offers-btn + saved-searches-btn (profile.tsx), make-offer-btn + offer-sheet/amount/message/submit + offer-quick-* + book-sheet + book-offer-price + book-confirm-btn (listing/[id].tsx + src/offers.tsx), offer-{id} + offer-withdraw-{id} + offer-accept-{id} + offer-counter-{id} + offer-decline-{id} + offer-book-{id} + offer-amount-{id} + counter-sheet + counter-amount + counter-submit (src/offers.tsx). Stripe remains MOCKED (demo mode) — /bookings/{id}/pay path confirmed functional via iter9 regression. BACKEND BUG FOUND AND FIXED: routes/bookings.py:263 crashed with 'NoneType.get' when a listing had weekly_availability=null (service listings without an availability schedule) — booking from a Sara-accepted offer returned 500. Patched to `(listing.get('weekly_availability') or {}).get('days')`. All 24 iter9 tests still pass post-fix.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration10_offers_saved_searches.py",
+    "/app/test_reports/pytest/iter10.xml"
+  ],
+  "action_items": [
+    "No new product action items. The one bug found (routes/bookings.py:263 null-safety on weekly_availability) was fixed in-place and verified: all 12 iter10 tests + all 24 iter9 regression tests pass.",
+    "LOW (seed cleanup): I cleaned up all TEST_iter10_* data (8 listings, 8 offers, 2 saved_searches, 1 booking deleted via direct Mongo). TEST_iter9_* seeds from the previous iteration are still present — not blocking.",
+    "INFO: Stripe is MOCKED (demo pay path /bookings/{id}/pay). The review request confirms user skipped entering the Stripe key, so demo-mode fall-through is the intended path and still works."
+  ],
+  "critical_code_review_comments": [
+    "routes/bookings.py:263 — FIXED. Was `listing.get('weekly_availability', {}).get('days')` which crashes when the key EXISTS with value None. Changed to `(listing.get('weekly_availability') or {}).get('days')`. Same pattern should be audited elsewhere (bookings.py:214 av=listing.get('weekly_availability') is already safe because downstream code null-checks `if not av or not av.get('days')`).",
+    "routes/market.py:66 — duplicate guard correctly treats both 'pending' and 'accepted' as open states, so Sara can't start a second offer while her first is still live. Good.",
+    "routes/market.py:94-98 — counter_offer correctly rejects buyer counters >= list_price (400) and ALL counters > list_price (400). Buyer accepting a seller's at-list counter is implicitly allowed because at that point just booking is cheaper for buyer — intended per review request wording.",
+    "routes/market.py:123 — withdraw-vs-decline semantics correct: buyer declining when it's NOT their turn (i.e., waiting for seller) is treated as 'withdrawn'; otherwise 'declined'. Matches review spec.",
+    "routes/market.py:179-196 — notify_saved_searches: iterates saved_searches by non-provider only, dedupes by uid, checks hidden (blocks), limits to 5000 docs. Alert fires on listing status=active via schedule_saved_search_alerts task — hooked from listings.py create AND admin approval (verified by test_match_live_listing_notifies with held->approve path).",
+    "routes/bookings.py:286-288 — on booking create with offer_id, atomically marks offer as 'booked' with the booking_id. Reuse path is defended by accepted_offer_price (market.py:131) which only returns a price when status='accepted' — a 'booked' offer returns None -> 409. Clean.",
+    "src/offers.tsx:46-48 — OfferCard offer-withdraw-{id} rendering: shows withdraw only when buyer is waiting (pending AND !myTurn AND isBuyer). Matches backend semantics. Good.",
+    "src/offers.tsx:71 — quick offer buttons compute 90/85/80% of list_price_cents rounded to the dollar. Nice UX touch.",
+    "No deprecated Expo packages detected (no expo-av, expo-barcode-scanner, expo-background-fetch usage in the new offers/saved-searches code).",
+    "No raw text outside <Text> components in the new screens (offers.tsx, saved-searches.tsx, src/offers.tsx) — all strings wrapped properly."
+  ],
+  "updated_files": [
+    "/app/backend/routes/bookings.py (null-safety on weekly_availability at line 263)",
+    "/app/backend/tests/test_iteration10_offers_saved_searches.py (new, 12 tests)",
+    "/app/test_reports/pytest/iter10.xml (new, junit)"
+  ],
+  "success_rate": {
+    "backend": "100% (12/12 iter10 in 10.4s; 24/24 iter9 regression still passing in 13.9s post-fix)",
+    "frontend": "100% of smoke flows attempted — animated-splash visible+disappearing, brand-logo on welcome/login/signup, Explore save-search-btn appears on typing, Profile offers-btn + saved-searches-btn present, Saved-searches screen renders saved items with delete, Offers screen renders with Sent/Received tabs and offer-book-{id} button on accepted offer."
+  ],
+  "seed_data_creation": "During testing: 8 TEST_iter10_* listings (bike_pump, free_notes, match_token chair, unrelated_toaster), 8 offers across sara/liam, 2 saved_searches on sara, 1 booking (sara at $25). ALL CLEANED UP via direct Mongo delete at end of this run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run iter10 only: `cd /app/backend && python -m pytest tests/test_iteration10_offers_saved_searches.py -o 'addopts=' -v`. BASE URL from EXPO_PUBLIC_BACKEND_URL. Login response field is `access_token`. Important listing_type values are ONLY {service, rental, guide} — the review request's 'gear' label maps to listing_type='service' on the backend. For offer-booking tests, use a service listing WITHOUT weekly_availability (just omit it from the create payload) to skip the slot gate. The null-safety fix at routes/bookings.py:263 is required or booking-via-offer returns 500 on service listings without a schedule.",
+  "rca_of_issue": "Root cause of the 500 on `POST /bookings {offer_id}`: `listing.get('weekly_availability', {}).get('days')` returns None.get('days') when the stored value of `weekly_availability` is explicitly None (not missing). Service listings created without weekly_availability land in Mongo with the key set to None by Pydantic serialisation. Reproduction: create a service listing without weekly_availability, make an offer, accept it, POST /bookings with offer_id — returns 500 with 'NoneType object has no attribute get'. Fix: `(listing.get('weekly_availability') or {}).get('days')` which coalesces None to {}. Verified by iter10 TestOffersFlow.test_full_offer_counter_accept_and_book passing."
+}

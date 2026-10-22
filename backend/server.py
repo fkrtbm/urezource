@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from core import client, CORS_ORIGINS
 from seed import ensure_indexes, seed
-from routes import auth, listings, bookings, guides, messages, community, admin, safety
+from routes import auth, listings, bookings, guides, messages, community, admin, safety, market
 
 
 @asynccontextmanager
@@ -36,7 +36,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="uRezource API", lifespan=lifespan)
 api = APIRouter(prefix="/api")
 
-for r in (auth.router, listings.router, bookings.router, guides.router, messages.router, community.router, admin.router, safety.router):
+for r in (auth.router, listings.router, bookings.router, guides.router, messages.router, community.router, admin.router, safety.router, market.router):
     api.include_router(r)
 
 

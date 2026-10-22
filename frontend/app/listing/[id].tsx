@@ -16,6 +16,7 @@ import { toast } from "@/src/toast";
 import { Sheet } from "@/src/Sheet";
 import { ReportSheet, SafetyTipsSheet, safetyTipsSeen } from "@/src/safety";
 import { SlotPicker, RentalDatePicker, ProtectionBadge } from "@/src/booking-ui";
+import { OfferCard, MakeOfferSheet } from "@/src/offers";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
 
@@ -35,6 +36,10 @@ export default function ListingDetail() {
   const [slot, setSlot] = useState("");
   const [range, setRange] = useState({ start: "", end: "" });
   const [notes, setNotes] = useState("");
+  const [offers, setOffers] = useState<any[]>([]);
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [bookOffer, setBookOffer] = useState<any>(null);
+  const loadOffers = () => api(`/offers?role=buyer&listing_id=${id}`).then(setOffers).catch(() => {});
 
   useEffect(() => {
     (async () => {
@@ -42,6 +47,7 @@ export default function ListingDetail() {
       try {
         const [l, r, f] = await Promise.all([api(`/listings/${id}`), api(`/listings/${id}/reviews`), api("/favorites/ids").catch(() => ({ ids: [] }))]);
         setListing(l); setReviews(r); setFav(f.ids.includes(id));
+        loadOffers();
       } catch (e: any) { setLoadErr(e.message); }
       finally { setLoading(false); }
     })();
@@ -62,7 +68,7 @@ export default function ListingDetail() {
     if (listing.listing_type !== "rental" && listing.weekly_availability?.days?.length && !slot) return toast.error("Pick a time slot");
     setBooking(true);
     try {
-      const body: any = { listing_id: listing.id, notes };
+      const body: any = { listing_id: listing.id, notes, ...(bookOffer ? { offer_id: bookOffer.id } : {}) };
       if (listing.listing_type === "rental") { body.start_date = range.start; body.end_date = range.end; } else if (slot) body.scheduled_at = slot;
       const b = await api("/bookings", { method: "POST", body: JSON.stringify(body) });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -190,6 +196,17 @@ export default function ListingDetail() {
 
           {listing.price_cents > 0 && <ProtectionBadge b={{ payout_status: "none" }} />}
 
+          {!isOwner && offers.filter((o) => ["pending", "accepted"].includes(o.status)).map((o) => (
+            <OfferCard key={o.id} o={o} uid={uid} onChange={loadOffers} onBook={(of) => { setBookOffer(of); onBook(); }} />
+          ))}
+          {!isOwner && listing.status === "active" && listing.price_cents > 0 && !offers.some((o) => ["pending", "accepted"].includes(o.status)) && (
+            <Pressable onPress={() => setOfferOpen(true)} style={styles.offerRow} testID="make-offer-btn">
+              <Ionicons name="pricetag" size={18} color={theme.colors.brandPrimary} />
+              <Text style={styles.offerText}>Make an offer</Text>
+              <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+            </Pressable>
+          )}
+
           <Text style={styles.section}>Reviews ({reviews.length})</Text>
           {reviews.length === 0 ? <Text style={styles.meta}>No reviews yet.</Text> :
             reviews.slice(0, 5).map((r) => (
@@ -216,10 +233,11 @@ export default function ListingDetail() {
         )}
       </View>
 
+      <MakeOfferSheet visible={offerOpen} onClose={() => setOfferOpen(false)} listing={listing} onDone={loadOffers} />
       <SafetyTipsSheet visible={showTips} onClose={() => setShowTips(false)} onContinue={() => { setShowTips(false); setShowBook(true); }} />
       <ReportSheet visible={showReport} onClose={() => setShowReport(false)} targetType="listing" targetId={listing.id}
         userId={isOwner ? undefined : listing.provider_id} userName={listing.provider_name} onBlocked={() => router.back()} />
-      <Sheet visible={showBook} onClose={() => setShowBook(false)} title={listing.listing_type === "rental" ? "Choose rental dates" : needsPicker ? "Pick a time" : "Confirm booking"} testID="book-sheet">
+      <Sheet visible={showBook} onClose={() => { setShowBook(false); setBookOffer(null); }} title={listing.listing_type === "rental" ? "Choose rental dates" : needsPicker ? "Pick a time" : "Confirm booking"} testID="book-sheet">
         {listing.listing_type === "rental" ? (
           <RentalDatePicker listingId={listing.id} start={range.start} end={range.end} onChange={(s2, e2) => setRange({ start: s2, end: e2 })} />
         ) : (
@@ -227,6 +245,7 @@ export default function ListingDetail() {
         )}
         <TextInput style={styles.notes} placeholder="Note for the provider (optional)" placeholderTextColor={theme.colors.muted}
           value={notes} onChangeText={setNotes} maxLength={1000} multiline testID="book-notes" />
+        {bookOffer ? <Text style={styles.offerText} testID="book-offer-price">Your accepted offer: {money(bookOffer.accepted_cents)}</Text> : null}
         <Text style={styles.meta}>You won't be charged yet. Pay after sending the request — uRezource holds the money until it's done.</Text>
         <Button title="Send booking request" onPress={confirmBook} loading={booking} testID="book-confirm-btn" />
       </Sheet>
@@ -259,6 +278,8 @@ const styles = themed(() => ({
   summaryRow: { flexDirection: "row", justifyContent: "space-between" },
   review: { padding: theme.spacing.md, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md, gap: 4 },
   reviewComment: { fontSize: 13, color: theme.colors.onSurfaceSecondary },
+  offerRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, borderWidth: 1, borderColor: theme.colors.border, minHeight: 52 },
+  offerText: { flex: 1, color: theme.colors.onSurface, fontWeight: "700" },
   notes: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.md, minHeight: 60, textAlignVertical: "top", color: theme.colors.onSurface, backgroundColor: theme.colors.surfaceTertiary },
   stickyFooter: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", gap: theme.spacing.sm, padding: theme.spacing.lg, backgroundColor: theme.colors.surface, borderTopWidth: 1, borderTopColor: theme.colors.border },
 }));

@@ -242,6 +242,12 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
         raise HTTPException(403, "You can't book this listing")
     provider = await db.users.find_one({"id": listing["provider_id"]}) or {}
     amount = int(listing["price_cents"])
+    if body.offer_id:
+        from routes.market import accepted_offer_price
+        offered = await accepted_offer_price(body.offer_id, listing["id"], user["id"])
+        if offered is None:
+            raise HTTPException(409, "That offer isn't accepted or has already been used")
+        amount = offered
     if is_limited(provider) and amount > NEW_MAX_BOOKING_CENTS:
         raise HTTPException(403, "This provider is new to uRezource and can take bookings up to $150 for now.")
 
@@ -254,7 +260,7 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
         if clash:
             raise HTTPException(409, "Those dates are already booked")
         extra = {"start_date": body.start_date, "end_date": body.end_date}
-    elif listing.get("weekly_availability", {}).get("days"):
+    elif (listing.get("weekly_availability") or {}).get("days"):
         slot = (body.scheduled_at or "")[:16]
         d = _parse_slot(slot)
         if not d or slot not in _slots_for_day(listing["weekly_availability"], d.replace(hour=0, minute=0)) or slot <= now().strftime("%Y-%m-%dT%H:%M"):
@@ -277,6 +283,9 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
         "notes": body.notes or "", "created_at": now(), **extra,
         "timeline": [{"step": "requested", "at": now(), "by": user["id"]}],
     }
+    if body.offer_id:
+        doc["offer_id"] = body.offer_id
+        await db.offers.update_one({"id": body.offer_id}, {"$set": {"status": "booked", "booking_id": bid, "updated_at": now()}})
     await db.bookings.insert_one(doc)
     await _notify(listing["provider_id"], "New booking request", f"{user['display_name']} wants to book \"{listing['title']}\"", bid)
     return strip_id(doc)

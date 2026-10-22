@@ -104,6 +104,7 @@ class BookingIn(BaseModel):
     start_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     end_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     notes: Optional[str] = Field(default=None, max_length=1000)
+    offer_id: Optional[str] = Field(default=None, max_length=80)
 
 
 class PayIn(BaseModel):

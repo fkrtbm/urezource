@@ -5,7 +5,7 @@ import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme, themed } from "@/src/theme";
-import { Button, Wordmark } from "@/src/ui";
+import { Button, Wordmark, BrandLogo } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { registerForPush } from "@/src/push";
 import { SocialButtons } from "@/src/SocialButtons";
@@ -38,6 +38,7 @@ export default function Login() {
           <Pressable onPress={() => router.back()} style={styles.back}>
             <Ionicons name="chevron-back" size={24} color={theme.colors.onSurface} />
           </Pressable>
+          <BrandLogo size={64} />
           <Wordmark size={30} />
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.sub}>Log in to continue rezourcing.</Text>

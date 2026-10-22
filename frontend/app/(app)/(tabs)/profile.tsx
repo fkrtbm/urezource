@@ -211,6 +211,18 @@ export default function Profile() {
           <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
         </Pressable>
 
+        <Pressable testID="offers-btn" onPress={() => router.push("/(app)/offers" as any)} style={styles.settingsRow}>
+          <View style={styles.settingsIcon}><Ionicons name="pricetag" size={18} color={theme.colors.brandPrimary} /></View>
+          <Text style={styles.settingsLabel}>Offers</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+        </Pressable>
+
+        <Pressable testID="saved-searches-btn" onPress={() => router.push("/(app)/saved-searches" as any)} style={styles.settingsRow}>
+          <View style={styles.settingsIcon}><Ionicons name="notifications" size={18} color={theme.colors.brandSecondary} /></View>
+          <Text style={styles.settingsLabel}>Search alerts</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+        </Pressable>
+
         <Pressable testID="public-profile-btn" onPress={() => router.push(`/(app)/user/${user.id}` as any)} style={styles.settingsRow}>
           <View style={styles.settingsIcon}><Ionicons name="eye" size={18} color={theme.colors.onSurface} /></View>
           <Text style={styles.settingsLabel}>View my public profile</Text>

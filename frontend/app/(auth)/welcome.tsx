@@ -7,7 +7,7 @@ import * as Haptics from "expo-haptics";
 import Ionicons, { type IoniconsIconName } from "@react-native-vector-icons/ionicons";
 
 import { theme, themed } from "@/src/theme";
-import { Button, Wordmark } from "@/src/ui";
+import { Button, Wordmark, BrandLogo } from "@/src/ui";
 import { authStore } from "@/src/api";
 
 type Role = "rezourcing" | "rezourcer" | "rezourceful";
@@ -44,7 +44,10 @@ export default function Welcome() {
           />
           <View style={styles.scrim} />
           <View style={styles.heroContent}>
-            <Wordmark size={36} color="#FDFBF7" />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <BrandLogo size={52} />
+              <Wordmark size={36} color="#FDFBF7" />
+            </View>
             <Text style={styles.tagline}>The trusted student marketplace, built for Canadian campuses.</Text>
           </View>
         </View>

@@ -174,6 +174,9 @@ async def moderation_decide(kind: Literal["listing", "guide", "review"], item_id
     live = {"listing": "active", "guide": "published", "review": "published"}[kind]
     new_status = live if body.action == "approve" else "removed"
     await coll.update_one({"id": item_id}, {"$set": {"status": new_status, "reviewed_by": admin["id"], "reviewed_at": now()}})
+    if kind == "listing" and new_status == "active":
+        from routes.market import schedule_saved_search_alerts
+        schedule_saved_search_alerts({**item, "status": "active"})
     if kind == "review":
         from routes.listings import _recompute_rating
         await _recompute_rating(item["listing_id"])

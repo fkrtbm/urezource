@@ -5,7 +5,7 @@ import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
 import { theme, themed } from "@/src/theme";
-import { Button, Wordmark } from "@/src/ui";
+import { Button, Wordmark, BrandLogo } from "@/src/ui";
 import { SocialButtons } from "@/src/SocialButtons";
 import { api, authStore } from "@/src/api";
 
@@ -41,6 +41,7 @@ export default function Signup() {
           <Pressable onPress={() => router.back()} style={styles.back}>
             <Ionicons name="chevron-back" size={24} color={theme.colors.onSurface} />
           </Pressable>
+          <BrandLogo size={64} />
           <Wordmark size={30} />
           <Text style={styles.title}>Create your account</Text>
           <Text style={styles.sub}>Mode: <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700" }}>{role || "Rezourcer"}</Text></Text>

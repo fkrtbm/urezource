@@ -8,6 +8,8 @@ import { BlurView } from "expo-blur";
 
 import { theme, themed } from "@/src/theme";
 import { Chip, Wordmark } from "@/src/ui";
+import { toast } from "@/src/toast";
+import { promptForPushAfterAction } from "@/src/push";
 import { api, authStore } from "@/src/api";
 import { fileUrl } from "@/src/uploads";
 
@@ -51,6 +53,14 @@ export default function Explore() {
 
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
+  const saveSearch = async () => {
+    try {
+      await api("/saved-searches", { method: "POST", body: JSON.stringify({ q: q.trim(), category_slug: cat, listing_type: ltype }) });
+      toast.success("Search saved — we'll alert you about new matches");
+      promptForPushAfterAction("message");
+    } catch (e: any) { toast.error(e.message); }
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="explore-screen">
       <View style={styles.header}>
@@ -85,6 +95,11 @@ export default function Explore() {
         <View style={styles.searchRow}>
           <Ionicons name="search" size={18} color={theme.colors.muted} />
           <TextInput testID="explore-search" style={styles.searchInput} placeholder="What do you need today?" placeholderTextColor={theme.colors.muted} value={q} onChangeText={setQ} />
+          {(q.trim() || cat || ltype) ? (
+            <Pressable onPress={saveSearch} hitSlop={10} testID="save-search-btn" style={styles.saveSearch}>
+              <Ionicons name="notifications-outline" size={18} color={theme.colors.brandPrimary} />
+            </Pressable>
+          ) : null}
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} style={{ flexGrow: 0 }}>
           <Chip label="All" active={!ltype && !cat} onPress={() => { setLtype(""); setCat(""); }} testID="chip-all" />
@@ -149,6 +164,7 @@ const styles = themed(() => ({
   badge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 4, backgroundColor: theme.colors.brandTertiary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: theme.radius.pill },
   badgeText: { fontSize: 11, fontWeight: "600", color: theme.colors.onBrandTertiary },
   searchRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, height: 50, marginTop: theme.spacing.sm },
+  saveSearch: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   searchInput: { flex: 1, fontSize: 15, color: theme.colors.onSurface },
   chipRow: { gap: theme.spacing.sm, paddingVertical: theme.spacing.sm, paddingRight: theme.spacing.lg },
   card: { flex: 1, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.lg, overflow: "hidden", borderWidth: 1, borderColor: theme.colors.border },

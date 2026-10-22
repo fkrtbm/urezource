@@ -78,6 +78,8 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
     if listing_asks_offapp(f"{body.title}\n{body.description}"):
         doc.update({"status": "held", "held_reason": "off_platform_payment", "offapp_flag": True})
     await db.listings.insert_one(doc)
+    from routes.market import schedule_saved_search_alerts
+    schedule_saved_search_alerts(doc)
     return strip_id(doc)
 
 
