@@ -57,3 +57,6 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 ## Security audit (Iteration 7) — fixed
 - Regex search inputs escaped/capped (ReDoS), Verified Student badge only via school-email code, Stripe webhook requires signing secret (demo /pay disabled once real keys set), co-author emails hidden from everyone but the primary author, login brute-force guard + rate limits on credential endpoints, CORS allowlist. Audit verdict after fixes: pass (118 backend tests).
 - Remaining before store launch: set STRIPE_API_KEY/STRIPE_WEBHOOK_SECRET (live), hosted privacy-policy URL, Firebase file via Publish for push.
+
+## Branding
+- uR logo (user-provided) set as app icon, Android adaptive icon, splash (black bg), favicon — assets/images/*
