@@ -116,6 +116,8 @@ async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depen
     user = await db.users.find_one({"id": uid})
     if not user or user.get("status") == "deleted":
         raise err
+    if user.get("status") == "suspended":
+        raise HTTPException(status_code=403, detail="Your account is suspended. Contact support@urezource.ca.")
     if int(payload.get("ver", 0)) != int(user.get("token_version", 0)):
         raise err  # revoked by a password change / reset / account deletion
     return user

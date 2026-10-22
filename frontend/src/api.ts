@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { themeStore } from "./theme";
 
 const KEY = "urezource_token";
 const USER_KEY = "urezource_user";
@@ -29,7 +30,7 @@ export const authStore = {
     const v = await get(USER_KEY);
     return v ? JSON.parse(v) : null;
   },
-  saveUser: (u: any) => set(USER_KEY, JSON.stringify(u)),
+  saveUser: (u: any) => { if (u?.theme) themeStore.setPref(u.theme); return set(USER_KEY, JSON.stringify(u)); },
   clearUser: () => del(USER_KEY),
   setOnboarded: () => set(ONBOARD_KEY, "1"),
   isOnboarded: async () => (await get(ONBOARD_KEY)) === "1",

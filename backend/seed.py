@@ -6,6 +6,20 @@ from institutions_seed import CANADIAN_INSTITUTIONS, CATEGORIES
 
 
 async def ensure_indexes() -> None:
+    await db.blocks.create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)
+    await db.bookings.create_index([("payout_status", 1), ("release_at", 1)])
+    await db.disputes.create_index([("status", 1), ("created_at", -1)])
+    await db.reports.create_index([("subject_user_id", 1), ("created_at", -1)])
+    # Backfill: verified-first ranking + new booking fields on legacy docs
+    async for u in db.users.find({"verified_school": True}, {"_id": 0, "id": 1}):
+        await db.listings.update_many({"provider_id": u["id"], "provider_verified": {"$exists": False}}, {"$set": {"provider_verified": True}})
+    await db.listings.update_many({"provider_verified": {"$exists": False}}, {"$set": {"provider_verified": False}})
+    await db.bookings.update_many({"payout_status": {"$exists": False}, "payment_status": "paid", "status": {"$in": ["completed", "reviewed"]}},
+                                  {"$set": {"payout_status": "paid_out"}})
+    await db.bookings.update_many({"payout_status": {"$exists": False}, "payment_status": "paid"}, {"$set": {"payout_status": "held"}})
+    await db.bookings.update_many({"payout_status": {"$exists": False}}, {"$set": {"payout_status": "none"}})
+    await db.listings.update_many({"listing_type": "service", "weekly_availability": {"$exists": False}},
+                                  {"$set": {"weekly_availability": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "18:00", "slot_minutes": 60}}})
     await db.users.create_index("email", unique=True)
     await db.users.create_index("apple_sub", unique=True, partialFilterExpression={"apple_sub": {"$type": "string"}})
     await db.institutions.create_index([("name", 1)])

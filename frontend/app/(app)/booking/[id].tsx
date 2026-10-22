@@ -1,79 +1,89 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, ActivityIndicator, Platform, Alert } from "react-native";
+import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
 import * as WebBrowser from "expo-web-browser";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Card } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { toast } from "@/src/toast";
-
-const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
+import { Sheet } from "@/src/Sheet";
+import { confirmAction } from "@/src/safety";
+import { money, fmtSlot, fmtTime, ProtectionBadge, Timeline, TipPicker, DisputeSheet, MeetupSpotsSheet } from "@/src/booking-ui";
 
 export default function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [b, setB] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
   const [uid, setUid] = useState("");
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
+  const [payOpen, setPayOpen] = useState(false);
+  const [tipOpen, setTipOpen] = useState(false);
+  const [tip, setTip] = useState(0);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [spotsOpen, setSpotsOpen] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try { setB(await api(`/bookings/${id}`)); }
     catch { setB(null); }
     finally { setLoading(false); }
+  }, [id]);
+
+  useEffect(() => { authStore.getUser().then((u) => setUid(u?.id || "")); load(); }, [load]);
+
+  const run = async (key: string, fn: () => Promise<any>, ok?: string) => {
+    setBusy(key);
+    try { await fn(); await load(); if (ok) toast.success(ok); Haptics.selectionAsync().catch(() => {}); }
+    catch (e: any) { toast.error(e.message); }
+    finally { setBusy(""); }
   };
+  const post = (path: string, body?: any) => api(`/bookings/${id}/${path}`, { method: "POST", body: body ? JSON.stringify(body) : undefined });
 
-  useEffect(() => { authStore.getUser().then((u) => setUid(u?.id || "")); load(); }, [id]);
-
-  const pay = async () => {
-    setBusy(true);
+  const pay = () => run("pay", async () => {
     try {
-      // Try real Stripe checkout first; fall back to mock if provider not onboarded
-      try {
-        const s = await api(`/bookings/${id}/checkout`, { method: "POST" });
-        await WebBrowser.openBrowserAsync(s.url);
-        setTimeout(load, 2000);
-        return;
-      } catch (e: any) {
-        // Provider not connected to Stripe — use mock pay for demo
-        if (String(e.message).includes("not connected") || String(e.message).includes("not configured")) {
-          await api(`/bookings/${id}/pay`, { method: "POST" });
-          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          await load();
-          return;
-        }
-        throw e;
-      }
-    } catch (e: any) { toast.error(e.message); }
-    finally { setBusy(false); }
-  };
-  const complete = async () => {
-    setBusy(true);
-    try { await api(`/bookings/${id}/complete`, { method: "POST" }); await load(); toast.success("Marked as completed"); }
-    catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
-  };
+      const s = await post("checkout", { tip_cents: tip });
+      await WebBrowser.openBrowserAsync(s.url);
+    } catch (e: any) {
+      const m = String(e.message);
+      if (!m.includes("not connected") && !m.includes("not configured")) throw e;
+      await post("pay", { tip_cents: tip }); // demo mode
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    setPayOpen(false);
+  }, "Paid — uRezource is holding your payment");
+
+  const sendTip = () => run("tip", async () => {
+    const r = await post("tip", { tip_cents: tip });
+    if (r?.url) await WebBrowser.openBrowserAsync(r.url);
+    setTipOpen(false);
+  }, "Thanks for tipping!");
+
   const cancel = () => {
     const paid = b?.payment_status === "paid";
-    const msg = paid ? "Cancel this booking? The payment will be refunded in full." : "Cancel this booking?";
-    const doIt = async () => {
-      setBusy(true);
-      try { await api(`/bookings/${id}/cancel`, { method: "POST" }); await load(); toast.success(paid ? "Booking cancelled — refund issued" : "Booking cancelled"); }
-      catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
-    };
-    if (Platform.OS === "web") { if (confirm(msg)) doIt(); return; }
-    Alert.alert("Cancel booking", msg, [{ text: "Keep it", style: "cancel" }, { text: "Cancel booking", style: "destructive", onPress: doIt }]);
+    confirmAction("Cancel booking", paid ? "Cancel this booking? You'll get a full refund." : "Cancel this booking?", "Cancel booking",
+      () => run("cancel", () => post("cancel"), paid ? "Booking cancelled — full refund issued" : "Booking cancelled"));
   };
-  const review = async () => {
-    setBusy(true);
-    try { await api("/reviews", { method: "POST", body: JSON.stringify({ booking_id: id, rating, comment }) }); await load(); toast.success("Thanks for your review!"); }
-    catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+  const decline = () => confirmAction("Decline booking", "Decline this request? If it's paid, the customer is fully refunded.", "Decline",
+    () => run("decline", () => post("decline"), "Booking declined"));
+  const confirmDone = () => confirmAction("Confirm it's done?", "This releases the payment to the provider now.", "Confirm & release",
+    () => run("confirm", () => post("complete"), "Confirmed — payment released"));
+
+  const suggestSpot = async (s: any) => {
+    setSpotsOpen(false);
+    const other = uid === b.customer_id ? b.provider_id : b.customer_id;
+    try {
+      await api("/messages", { method: "POST", body: JSON.stringify({ to_user_id: other, listing_id: b.listing_id, booking_id: b.id, text: `📍 Let's meet at ${s.name} — a safe, public spot on campus.` }) });
+      toast.success("Meetup spot sent in chat");
+    } catch (e: any) { toast.error(e.message); }
   };
+
+  const review = () => run("review", () => api("/reviews", { method: "POST", body: JSON.stringify({ booking_id: id, rating, comment }) }), "Thanks for your review!");
 
   if (loading) return <SafeAreaView style={styles.safe}><ActivityIndicator color={theme.colors.brandPrimary} style={{ marginTop: 100 }} /></SafeAreaView>;
   if (!b) return (
@@ -84,73 +94,131 @@ export default function BookingDetail() {
   );
 
   const isCustomer = uid === b.customer_id;
+  const isProvider = uid === b.provider_id;
+  const base = b.amount_cents + b.platform_fee_cents;
+  const total = base + (b.tip_cents || 0);
+  const steps = new Set((b.timeline || []).map((s: any) => s.step));
+  const open = ["pending", "accepted", "confirmed", "in_progress"].includes(b.status);
+  const paid = b.payment_status === "paid";
+  const canCancel = open && !b.dispute_open && !["paid_out", "releasing"].includes(b.payout_status);
+  const inPerson = b.listing_type === "rental" || b.listing_type === "service";
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="booking-detail">
-      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}>
-        <Pressable onPress={() => router.back()} style={styles.back}><Ionicons name="chevron-back" size={24} color={theme.colors.onSurface} /></Pressable>
+      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md, paddingBottom: theme.spacing.xxxl }}>
+        <Pressable onPress={() => router.back()} style={styles.back} testID="booking-back"><Ionicons name="chevron-back" size={24} color={theme.colors.onSurface} /></Pressable>
         <Text style={styles.title}>{b.listing_title}</Text>
         <Text style={styles.meta}>{isCustomer ? `Provider: ${b.provider_name}` : `Customer: ${b.customer_name}`}</Text>
+        {b.scheduled_at ? <Text style={styles.meta} testID="booking-when"><Ionicons name="time" size={13} /> {fmtSlot(b.scheduled_at)}</Text> : null}
+        {b.start_date ? <Text style={styles.meta} testID="booking-when"><Ionicons name="calendar" size={13} /> {b.start_date} → {b.end_date}</Text> : null}
+        {b.notes ? <Text style={styles.meta}>Notes: {b.notes}</Text> : null}
+
+        <ProtectionBadge b={b} />
 
         <Card>
-          <Text style={styles.section}>Status</Text>
-          <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-            <View style={styles.pill}><Text style={styles.pillText}>{b.status.toUpperCase()}</Text></View>
-            <View style={[styles.pill, { backgroundColor: b.payment_status === "paid" ? theme.colors.brandTertiary : theme.colors.surfaceSecondary }]}><Text style={[styles.pillText, b.payment_status === "paid" && { color: theme.colors.brandPrimary }]}>{b.payment_status.toUpperCase()}</Text></View>
-          </View>
-          {b.payment_status === "refunded" && <Text style={styles.refundNote} testID="refund-note">Refund issued{b.stripe_refund_id ? " via Stripe — allow 5–10 business days to appear on the card." : "."}</Text>}
-          {b.scheduled_at ? <Text style={styles.meta}>Scheduled: {b.scheduled_at}</Text> : null}
-          {b.notes ? <Text style={styles.meta}>Notes: {b.notes}</Text> : null}
+          <Text style={styles.section}>Progress</Text>
+          <View style={{ marginTop: theme.spacing.md }}><Timeline b={b} /></View>
         </Card>
 
+        {/* Provider actions */}
+        {isProvider && b.status === "pending" && (
+          <View style={styles.rowBtns}>
+            <Button title="Decline" variant="outline" onPress={decline} loading={busy === "decline"} style={{ flex: 1 }} testID="decline-btn" />
+            <Button title="Accept" onPress={() => run("accept", () => post("accept"), "Booking accepted")} loading={busy === "accept"} style={{ flex: 1 }} testID="accept-btn" />
+          </View>
+        )}
+        {isProvider && paid && ["confirmed", "in_progress"].includes(b.status) && (
+          <View style={{ gap: theme.spacing.sm }}>
+            {b.listing_type !== "rental" && !steps.has("on_my_way") && !steps.has("started") && (
+              <Button title="On my way" variant="outline" onPress={() => run("omw", () => post("progress", { step: "on_my_way" }), "Customer notified")} loading={busy === "omw"} testID="on-my-way-btn" />
+            )}
+            {b.listing_type === "rental" ? (!steps.has("picked_up") && <Button title="Mark picked up" variant="outline" onPress={() => run("start", () => post("progress", { step: "picked_up" }))} loading={busy === "start"} testID="picked-up-btn" />)
+              : (!steps.has("started") && <Button title="Start booking" variant="outline" onPress={() => run("start", () => post("progress", { step: "started" }), "Marked as started")} loading={busy === "start"} testID="start-btn" />)}
+            <Button title="Mark as completed" onPress={() => run("complete", () => post("complete"), `Marked complete — payment releases in ${b.hold_days || 3} days`)} loading={busy === "complete"} testID="complete-btn" />
+          </View>
+        )}
+
+        {/* Customer actions */}
+        {isCustomer && b.payment_status === "unpaid" && ["pending", "accepted"].includes(b.status) && (
+          <Button title={`Pay ${money(base)}`} onPress={() => { setTip(0); setPayOpen(true); }} testID="pay-btn" />
+        )}
+        {isCustomer && paid && ["confirmed", "in_progress", "completed"].includes(b.status) && b.payout_status === "held" && !b.dispute_open && (
+          <Button title="Confirm it's done & release payment" onPress={confirmDone} loading={busy === "confirm"} testID="confirm-done-btn" />
+        )}
+        {b.can_dispute && <Button title="Report a problem" variant="outline" onPress={() => setDisputeOpen(true)} testID="dispute-btn" />}
+        {isCustomer && b.status === "completed" && ["paid", "partially_refunded"].includes(b.payment_status) && (
+          <Button title="Add a tip" variant="secondary" onPress={() => { setTip(0); setTipOpen(true); }} testID="add-tip-btn" />
+        )}
+
+        {inPerson && paid && open && (
+          <Pressable style={styles.spotRow} onPress={() => setSpotsOpen(true)} testID="suggest-spot-btn">
+            <Ionicons name="location" size={18} color={theme.colors.brandPrimary} />
+            <Text style={styles.spotText}>Suggest a safe campus meetup spot</Text>
+            <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
+          </Pressable>
+        )}
+
         <Card>
-          <Text style={styles.section}>Order Summary</Text>
+          <Text style={styles.section}>Order summary</Text>
           <View style={styles.row}><Text style={styles.rowText}>Subtotal</Text><Text style={styles.rowText}>{money(b.amount_cents)}</Text></View>
           <View style={styles.row}><Text style={styles.rowText}>Platform fee</Text><Text style={styles.rowText}>{money(b.platform_fee_cents)}</Text></View>
-          <View style={[styles.row, { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.sm }]}>
+          {b.tip_cents ? <View style={styles.row}><Text style={styles.rowText}>Tip (100% to provider)</Text><Text style={styles.rowText} testID="tip-amount">{money(b.tip_cents)}</Text></View> : null}
+          <View style={[styles.row, styles.totalRow]}>
             <Text style={[styles.rowText, { fontWeight: "700" }]}>Total</Text>
-            <Text style={{ fontWeight: "800", color: theme.colors.brandPrimary, fontSize: 17 }}>{money(b.amount_cents + b.platform_fee_cents)}</Text>
+            <Text style={styles.total}>{money(total)}</Text>
           </View>
+          {b.refunded_cents ? <Text style={styles.refundNote} testID="refund-note">Refunded {money(b.refunded_cents)}{b.stripe_refund_id ? " — allow 5–10 business days to appear on the card." : "."}</Text> : null}
+          {b.paid_out_at ? <Text style={styles.meta}>Paid out {money(b.payout_cents || 0)} · {fmtTime(b.paid_out_at)}</Text> : null}
         </Card>
 
-        {isCustomer && b.payment_status === "unpaid" && b.status !== "cancelled" && (
-          <Button title={`Pay ${money(b.amount_cents + b.platform_fee_cents)}`} onPress={pay} loading={busy} testID="pay-btn" />
-        )}
-        {b.status === "confirmed" && <Button title="Mark as completed" onPress={complete} loading={busy} variant="secondary" testID="complete-btn" />}
-        {(b.status === "pending" || b.status === "confirmed") && <Button title={b.payment_status === "paid" ? "Cancel & refund" : "Cancel booking"} onPress={cancel} loading={busy} variant="outline" testID="cancel-btn" />}
+        {canCancel && <Button title={paid ? "Cancel & get full refund" : "Cancel booking"} onPress={cancel} loading={busy === "cancel"} variant="ghost" testID="cancel-btn" />}
 
-        {isCustomer && b.status === "completed" && (
+        {isCustomer && b.status === "completed" && !b.reviewed && (
           <Card>
             <Text style={styles.section}>Leave a review</Text>
             <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
               {[1, 2, 3, 4, 5].map((n) => (
-                <Pressable key={n} onPress={() => setRating(n)} testID={`star-${n}`}>
+                <Pressable key={n} onPress={() => setRating(n)} testID={`star-${n}`} hitSlop={6}>
                   <Ionicons name={n <= rating ? "star" : "star-outline"} size={30} color={theme.colors.brandSecondary} />
                 </Pressable>
               ))}
             </View>
             <TextInput style={styles.input} placeholder="Share your experience" placeholderTextColor={theme.colors.muted} value={comment} onChangeText={setComment} multiline testID="review-comment" />
-            <Button title="Submit review" onPress={review} loading={busy} testID="submit-review-btn" style={{ marginTop: theme.spacing.md }} />
+            <Button title="Submit review" onPress={review} loading={busy === "review"} testID="submit-review-btn" style={{ marginTop: theme.spacing.md }} />
           </Card>
         )}
-
-        <Text style={styles.note}>Real Stripe Connect payments — providers must complete payout onboarding first. If not, we fall back to demo mode.</Text>
       </ScrollView>
+
+      <Sheet visible={payOpen} onClose={() => setPayOpen(false)} title="Checkout" testID="pay-sheet">
+        <ProtectionBadge b={{ payout_status: "none" }} />
+        <Text style={styles.section}>Add a tip?</Text>
+        <TipPicker base={b.amount_cents} value={tip} onChange={setTip} />
+        <View style={[styles.row, styles.totalRow]}><Text style={[styles.rowText, { fontWeight: "700" }]}>Total</Text><Text style={styles.total} testID="checkout-total">{money(base + tip)}</Text></View>
+        <Button title={`Pay ${money(base + tip)}`} onPress={pay} loading={busy === "pay"} testID="pay-confirm-btn" />
+      </Sheet>
+      <Sheet visible={tipOpen} onClose={() => setTipOpen(false)} title={`Tip ${b.provider_name}`} testID="tip-sheet">
+        <TipPicker base={b.amount_cents} value={tip} onChange={setTip} />
+        <Button title={tip ? `Send ${money(tip)} tip` : "Choose an amount"} disabled={!tip} onPress={sendTip} loading={busy === "tip"} testID="tip-confirm-btn" />
+      </Sheet>
+      <DisputeSheet visible={disputeOpen} onClose={() => setDisputeOpen(false)} bookingId={b.id} onDone={load} />
+      <MeetupSpotsSheet visible={spotsOpen} onClose={() => setSpotsOpen(false)} onPick={suggestSpot} />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   back: { padding: theme.spacing.sm, alignSelf: "flex-start" },
   title: { fontSize: 24, fontWeight: "800", color: theme.colors.onSurface, letterSpacing: -0.5 },
   meta: { fontSize: 14, color: theme.colors.onSurfaceSecondary },
   section: { fontSize: 16, fontWeight: "700", color: theme.colors.onSurface },
   row: { flexDirection: "row", justifyContent: "space-between", marginTop: theme.spacing.sm },
-  pill: { backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: theme.radius.pill },
-  pillText: { fontSize: 11, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
+  totalRow: { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.sm },
+  total: { fontWeight: "800", color: theme.colors.brandPrimary, fontSize: 17 },
+  rowBtns: { flexDirection: "row", gap: theme.spacing.sm },
   input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.md, marginTop: theme.spacing.md, minHeight: 80, textAlignVertical: "top", color: theme.colors.onSurface, backgroundColor: theme.colors.surfaceTertiary },
   rowText: { color: theme.colors.onSurface },
   refundNote: { fontSize: 12, color: theme.colors.brandSecondary, marginTop: theme.spacing.sm },
-  note: { fontSize: 11, color: theme.colors.muted, textAlign: "center", marginTop: theme.spacing.md },
-});
+  spotRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, borderWidth: 1, borderColor: theme.colors.border, minHeight: 52 },
+  spotText: { flex: 1, color: theme.colors.onSurface, fontWeight: "600" },
+}));

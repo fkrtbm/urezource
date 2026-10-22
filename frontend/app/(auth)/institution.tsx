@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, TextInput, FlatList, Pressable, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, FlatList, Pressable, ScrollView, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Chip } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { registerForPush } from "@/src/push";
@@ -103,7 +103,7 @@ export default function InstitutionSelect() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   back: { alignSelf: "flex-start", padding: theme.spacing.sm, marginBottom: theme.spacing.sm },
   title: { fontSize: 28, fontWeight: "800", color: theme.colors.onSurface, letterSpacing: -0.5 },
@@ -114,4 +114,4 @@ const styles = StyleSheet.create({
   instName: { fontSize: 15, fontWeight: "600", color: theme.colors.onSurface },
   instMeta: { fontSize: 12, color: theme.colors.onSurfaceSecondary, marginTop: 2 },
   footer: { position: "absolute", bottom: 0, left: 0, right: 0, padding: theme.spacing.lg, backgroundColor: theme.colors.surface, borderTopWidth: 1, borderTopColor: theme.colors.border },
-});
+}));

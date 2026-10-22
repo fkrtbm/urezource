@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, ScrollView, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api } from "@/src/api";
 
@@ -99,7 +99,7 @@ export default function AISearch() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
@@ -118,4 +118,4 @@ const styles = StyleSheet.create({
   match: { flexDirection: "row", alignItems: "center", padding: theme.spacing.md, backgroundColor: theme.colors.surface, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.colors.border },
   matchTitle: { fontSize: 14, fontWeight: "700", color: theme.colors.onSurface },
   matchMeta: { fontSize: 12, color: theme.colors.onSurfaceSecondary, marginTop: 2 },
-});
+}));

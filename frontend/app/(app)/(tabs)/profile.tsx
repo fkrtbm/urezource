@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator, TextInput } from "react-native";
+import { View, Text, Pressable, ScrollView, ActivityIndicator, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -6,7 +6,7 @@ import { Image } from "expo-image";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import * as WebBrowser from "expo-web-browser";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Chip, Card, Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
@@ -247,7 +247,7 @@ export default function Profile() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   banner: { alignItems: "center", padding: theme.spacing.xl, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.lg, gap: 6 },
   avatarLg: { width: 88, height: 88, borderRadius: 44, backgroundColor: theme.colors.brandPrimary, alignItems: "center", justifyContent: "center", marginBottom: theme.spacing.sm, overflow: "hidden" },
@@ -267,4 +267,4 @@ const styles = StyleSheet.create({
   settingsRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md, padding: theme.spacing.lg, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.lg, borderWidth: 1, borderColor: theme.colors.border },
   settingsIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: theme.colors.surfaceSecondary, alignItems: "center", justifyContent: "center" },
   settingsLabel: { flex: 1, fontSize: 15, fontWeight: "600", color: theme.colors.onSurface },
-});
+}));

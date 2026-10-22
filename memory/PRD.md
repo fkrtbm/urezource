@@ -63,3 +63,14 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Animated splash overlay (src/AnimatedSplash.tsx) fades/scales logo into app after native splash
 - Branded emails: dark header with logo served from GET /api/brand/logo.png (backend/static/logo.png)
 - Push prompt: contextual pre-permission alert after first booking / message sent (src/push.ts promptForPushAfterAction); login only registers silently if already granted; max 2 asks, Open Settings when blocked
+
+## Trust, Safety & Booking Upgrade (Phase 1 — built)
+- Theme: light/dark/system palettes in src/theme.ts (`themed()` lazy styles, `themeStore`), root Stack re-keys on change; pref cached in AsyncStorage + saved to account (PATCH /auth/me theme)
+- Payment Protection: separate charges & transfers (no destination charge). payout_status none/held/releasing/paid_out/refunded/disputed. Customer confirm → release now; provider complete → release_at = +3d; paid but never completed → auto_release_at = scheduled+7d. Background release loop every 10 min (routes/bookings.release_loop)
+- Timeline (booking.timeline[]), accept/decline, progress (on_my_way/started/picked_up), tips at checkout + after completion (100% to provider), disputes (POST /bookings/{id}/dispute) + admin resolve (release/refund_full/refund_partial)
+- Reports (listing/guide/user/message/review) + admin actions (dismiss/remove_content/suspend_user), auto-flag 3+ distinct reporters/7d, blocks (hide listings/guides, stop messages/bookings)
+- Off-app payment warnings (trust.offapp_signals) on messages; listings/guides asking for off-app payment are held
+- Meetup spots per school (defaults + admin CRUD), safety tips sheet before first in-person booking
+- New-account limits (<7d or unverified): max 3 active listings, provider bookings ≤ $150; verified-first listing ranking
+- Weekly availability + slot picker (services), date range (rentals); GET /listings/{id}/slots
+- Receipt email includes tip; alert prefs notify_guides / notify_receipts

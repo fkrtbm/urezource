@@ -59,6 +59,15 @@ class ProfileUpdateIn(BaseModel):
     notify_bookings: Optional[bool] = None
     notify_messages: Optional[bool] = None
     notify_marketing: Optional[bool] = None
+    notify_guides: Optional[bool] = None
+    notify_receipts: Optional[bool] = None
+
+
+class WeeklyAvailability(BaseModel):
+    days: List[int] = Field(default_factory=list, max_length=7)   # 0=Mon … 6=Sun
+    start: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end: str = Field(default="17:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    slot_minutes: int = Field(default=60, ge=15, le=480)
 
 
 class ListingIn(BaseModel):
@@ -72,6 +81,7 @@ class ListingIn(BaseModel):
     location: Optional[str] = None
     availability: Optional[str] = None
     cancellation_policy: Optional[str] = "flexible"
+    weekly_availability: Optional[WeeklyAvailability] = None
 
 
 class ListingUpdateIn(BaseModel):
@@ -85,12 +95,53 @@ class ListingUpdateIn(BaseModel):
     availability: Optional[str] = None
     cancellation_policy: Optional[str] = None
     status: Optional[Literal["active", "paused"]] = None
+    weekly_availability: Optional[WeeklyAvailability] = None
 
 
 class BookingIn(BaseModel):
     listing_id: str
-    scheduled_at: Optional[str] = None
-    notes: Optional[str] = None
+    scheduled_at: Optional[str] = Field(default=None, max_length=40)
+    start_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    end_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class PayIn(BaseModel):
+    tip_cents: int = 0
+
+
+class TipIn(BaseModel):
+    tip_cents: int
+
+
+class ProgressIn(BaseModel):
+    step: Literal["on_my_way", "started", "picked_up"]
+
+
+class DisputeIn(BaseModel):
+    reason: str = Field(max_length=40)
+    note: Optional[str] = Field(default=None, max_length=2000)
+    photos: List[str] = []
+
+
+class DisputeResolveIn(BaseModel):
+    action: Literal["release", "refund_full", "refund_partial"]
+    refund_cents: Optional[int] = Field(default=None, ge=1)
+    note: Optional[str] = Field(default=None, max_length=1000)
+
+
+class BlockIn(BaseModel):
+    user_id: str
+
+
+class ReportActionIn(BaseModel):
+    action: Literal["dismiss", "remove_content", "suspend_user"]
+
+
+class MeetupSpotIn(BaseModel):
+    institution_id: str
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=200)
 
 
 class MessageIn(BaseModel):
@@ -126,9 +177,10 @@ class AIRequestIn(BaseModel):
 
 
 class ReportIn(BaseModel):
-    target_type: Literal["listing", "guide", "user", "message"]
-    target_id: str
-    reason: str
+    target_type: Literal["listing", "guide", "user", "message", "review"]
+    target_id: str = Field(max_length=80)
+    reason: str = Field(min_length=1, max_length=60)
+    details: Optional[str] = Field(default=None, max_length=1000)
 
 
 class SendCodeIn(BaseModel):

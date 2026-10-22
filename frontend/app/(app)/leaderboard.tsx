@@ -1,11 +1,11 @@
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, ScrollView } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Image } from "expo-image";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Chip } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { fileUrl } from "@/src/uploads";
@@ -96,7 +96,7 @@ export default function Leaderboard() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
@@ -117,4 +117,4 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", padding: theme.spacing.xl, gap: theme.spacing.md, marginTop: theme.spacing.xxl },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: theme.colors.onSurface },
   emptySub: { fontSize: 14, color: theme.colors.onSurfaceSecondary, textAlign: "center" },
-});
+}));

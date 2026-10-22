@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, Pressable, Platform, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, Platform, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "./theme";
+import { theme, themed } from "./theme";
 import { toast } from "./toast";
 import { registerForPush } from "./push";
 import { appleAvailable, signInWithApple, signInWithGoogle } from "./social-auth";
@@ -63,10 +63,10 @@ export function SocialButtons({ roleMode }: { roleMode?: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   dividerRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.md, marginVertical: theme.spacing.sm },
   divider: { flex: 1, height: 1, backgroundColor: theme.colors.border },
   dividerText: { fontSize: 12, color: theme.colors.muted },
   btn: { height: 54, borderRadius: theme.radius.pill, borderWidth: 1, borderColor: theme.colors.borderStrong, backgroundColor: theme.colors.surfaceSecondary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   btnText: { fontSize: 16, fontWeight: "700", color: theme.colors.onSurface },
-});
+}));

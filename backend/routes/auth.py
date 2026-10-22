@@ -42,6 +42,7 @@ def _new_user_doc(*, email: str, display_name: str, role_mode: str = "rezourcer"
         "bio": "", "avatar_url": avatar_url, "theme": "system",
         "created_at": now(), "verified_school": False,
         "notify_bookings": True, "notify_messages": True, "notify_marketing": False,
+        "notify_guides": True, "notify_receipts": True,
         "auth_providers": [], **extra,
     }
 

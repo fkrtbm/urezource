@@ -1,11 +1,11 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, Switch, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, ScrollView, Pressable, Switch, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
 
-import { theme } from "@/src/theme";
+import { theme, themed, themeStore } from "@/src/theme";
 import { Button, Card } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { toast } from "@/src/toast";
@@ -80,6 +80,8 @@ export default function Settings() {
 
   const setTheme = async (v: "light" | "dark" | "system") => {
     setSaving("theme");
+    setUser((p: any) => ({ ...p, theme: v }));
+    themeStore.setPref(v);
     try {
       const u = await api("/auth/me", { method: "PATCH", body: JSON.stringify({ theme: v }) });
       setUser(u); await authStore.saveUser(u);
@@ -112,9 +114,9 @@ export default function Settings() {
           {/* Notifications */}
           <Card>
             <Text style={styles.sectionTitle}>Notifications</Text>
-            <Text style={styles.sectionSub}>Control what alerts you get in-app.</Text>
+            <Text style={styles.sectionSub}>Choose which alerts you get.</Text>
             <ToggleRow
-              icon="calendar" label="New bookings" desc="Get notified when someone books your listing"
+              icon="calendar" label="Bookings" desc="New requests, confirmations and cancellations"
               value={user.notify_bookings !== false} loading={saving === "notify_bookings"}
               onChange={(v: boolean) => toggle("notify_bookings", v)} testID="toggle-bookings"
             />
@@ -122,6 +124,16 @@ export default function Settings() {
               icon="chatbubble" label="Messages" desc="Get notified when you receive a message"
               value={user.notify_messages !== false} loading={saving === "notify_messages"}
               onChange={(v: boolean) => toggle("notify_messages", v)} testID="toggle-messages"
+            />
+            <ToggleRow
+              icon="book" label="New guides at my school" desc="When classmates post a new guide"
+              value={user.notify_guides !== false} loading={saving === "notify_guides"}
+              onChange={(v: boolean) => toggle("notify_guides", v)} testID="toggle-guides"
+            />
+            <ToggleRow
+              icon="receipt" label="Email receipts" desc="Get a receipt by email after each payment"
+              value={user.notify_receipts !== false} loading={saving === "notify_receipts"}
+              onChange={(v: boolean) => toggle("notify_receipts", v)} testID="toggle-receipts"
             />
             <ToggleRow
               icon="megaphone" label="Marketing & tips" desc="Occasional updates about new features"
@@ -142,7 +154,7 @@ export default function Settings() {
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.hint}>uRezource currently ships in true-black dark mode. Your preference is saved for when light mode lands.</Text>
+            <Text style={styles.hint}>System follows your phone’s light or dark setting. Saved to your account.</Text>
           </Card>
 
           {/* Account & security */}
@@ -333,7 +345,7 @@ const PRIVACY = `uRezource respects your privacy and complies with PIPEDA and pr
 
 Contact: privacy@urezource.example`;
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border, backgroundColor: theme.colors.surface },
   title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
@@ -362,4 +374,4 @@ const styles = StyleSheet.create({
   legalTitle: { fontSize: 20, fontWeight: "800", color: theme.colors.onSurface },
   legalMeta: { fontSize: 12, color: theme.colors.muted },
   legal: { fontSize: 14, lineHeight: 22, color: theme.colors.onSurfaceSecondary },
-});
+}));

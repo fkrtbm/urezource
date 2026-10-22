@@ -6,7 +6,7 @@ import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import Ionicons, { type IoniconsIconName } from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
 import { authStore } from "@/src/api";
 
@@ -89,7 +89,7 @@ export default function Welcome() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   container: { padding: theme.spacing.lg, paddingBottom: theme.spacing.xxxl },
   hero: {
@@ -114,4 +114,4 @@ const styles = StyleSheet.create({
   },
   roleTitle: { fontSize: 17, fontWeight: "700", color: theme.colors.onSurface },
   roleSub: { fontSize: 13, color: theme.colors.onSurfaceSecondary, marginTop: 2 },
-});
+}));

@@ -6,7 +6,7 @@ import { Image } from "expo-image";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import { BlurView } from "expo-blur";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Chip, Wordmark } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { fileUrl } from "@/src/uploads";
@@ -72,7 +72,7 @@ export default function Explore() {
               <Ionicons name="sparkles" size={20} color={theme.colors.onSurface} />
             </Pressable>
             <Pressable testID="create-listing-btn" onPress={() => router.push("/(app)/create-listing")} style={[styles.iconBtn, { backgroundColor: theme.colors.brandPrimary }]}>
-              <Ionicons name="add" size={22} color="#fff" />
+              <Ionicons name="add" size={22} color={theme.colors.onBrandPrimary} />
             </Pressable>
           </View>
         </View>
@@ -140,7 +140,7 @@ export default function Explore() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.sm, backgroundColor: theme.colors.surface, gap: theme.spacing.sm },
   iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.colors.surfaceSecondary, alignItems: "center", justifyContent: "center", position: "relative" },
@@ -160,4 +160,4 @@ const styles = StyleSheet.create({
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", padding: theme.spacing.xl, gap: theme.spacing.md },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: theme.colors.onSurface },
   emptySub: { fontSize: 14, color: theme.colors.onSurfaceSecondary, textAlign: "center" },
-});
+}));

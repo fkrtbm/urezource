@@ -9,6 +9,7 @@ from core import db, now, make_id, strip_id, get_current_user
 from models import MessageIn
 from moderation import screen_message
 from services import create_notification
+from trust import is_blocked_between, offapp_signals
 
 router = APIRouter(tags=["messages"])
 
@@ -25,6 +26,8 @@ async def send_message(body: MessageIn, user: dict = Depends(get_current_user)):
     other = await db.users.find_one({"id": body.to_user_id, "status": {"$ne": "deleted"}})
     if not other:
         raise HTTPException(404, "Recipient not found")
+    if await is_blocked_between(user["id"], body.to_user_id):
+        raise HTTPException(403, "You can't message this user")
     key = _conv_key(user["id"], body.to_user_id, body.listing_id)
     conv = await db.conversations.find_one({"key": key})
     text = body.text.strip()
@@ -45,6 +48,10 @@ async def send_message(body: MessageIn, user: dict = Depends(get_current_user)):
         "to_user_id": body.to_user_id, "text": text, "created_at": now(), "read": False,
     }
     msg.update(await screen_message(text, msg["id"], user["id"]))
+    signals = offapp_signals(text)
+    if signals:
+        msg["offapp_warning"] = True
+        msg["offapp_signals"] = signals
     await db.messages.insert_one(msg)
     await create_notification(
         user_id=body.to_user_id, kind="message", title=f"New message from {user['display_name']}",

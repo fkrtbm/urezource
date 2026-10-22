@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useCallback, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Chip } from "@/src/ui";
 import { api } from "@/src/api";
 import { toast } from "@/src/toast";
@@ -76,14 +76,14 @@ export default function Bookings() {
 
 function statusColor(s: string) {
   switch (s) {
-    case "pending": return { bg: "rgba(232,178,85,0.18)", fg: theme.colors.warning };
-    case "confirmed": case "completed": case "reviewed": return { bg: theme.colors.brandTertiary, fg: theme.colors.brandPrimary };
-    case "cancelled": return { bg: "rgba(229,102,102,0.18)", fg: theme.colors.error };
+    case "pending": return { bg: theme.colors.warningSoft, fg: theme.colors.warning };
+    case "accepted": case "confirmed": case "in_progress": case "completed": case "reviewed": return { bg: theme.colors.brandTertiary, fg: theme.colors.brandPrimary };
+    case "cancelled": case "declined": return { bg: theme.colors.errorSoft, fg: theme.colors.error };
     default: return { bg: theme.colors.surfaceTertiary, fg: theme.colors.onSurfaceSecondary };
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { padding: theme.spacing.lg },
   h1: { fontSize: 28, fontWeight: "800", color: theme.colors.onSurface, letterSpacing: -0.5 },
@@ -97,4 +97,4 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", padding: theme.spacing.xl, gap: theme.spacing.md, marginTop: theme.spacing.xxl },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: theme.colors.onSurface },
   emptySub: { fontSize: 14, color: theme.colors.onSurfaceSecondary, textAlign: "center" },
-});
+}));

@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
+import { View, Text, TextInput, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { registerForPush } from "@/src/push";
@@ -71,7 +71,7 @@ export default function Login() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   container: { padding: theme.spacing.lg, gap: theme.spacing.sm },
   back: { alignSelf: "flex-start", padding: theme.spacing.sm, marginBottom: theme.spacing.md },
@@ -82,4 +82,4 @@ const styles = StyleSheet.create({
   demoBox: { marginTop: theme.spacing.xl, padding: theme.spacing.md, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md },
   demoTitle: { fontSize: 12, fontWeight: "700", color: theme.colors.onSurfaceSecondary, marginBottom: 4 },
   demoText: { fontSize: 12, color: theme.colors.onSurfaceSecondary, fontFamily: Platform.select({ ios: "Menlo", android: "monospace" }) },
-});
+}));

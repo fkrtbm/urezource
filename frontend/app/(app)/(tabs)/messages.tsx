@@ -1,11 +1,11 @@
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import dayjs from "dayjs";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { api, authStore } from "@/src/api";
 
 export default function Messages() {
@@ -68,7 +68,7 @@ export default function Messages() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { padding: theme.spacing.lg },
   h1: { fontSize: 28, fontWeight: "800", color: theme.colors.onSurface, letterSpacing: -0.5 },
@@ -83,4 +83,4 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", padding: theme.spacing.xl, gap: theme.spacing.md, marginTop: theme.spacing.xxl },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: theme.colors.onSurface },
   emptySub: { fontSize: 14, color: theme.colors.onSurfaceSecondary, textAlign: "center" },
-});
+}));

@@ -1,16 +1,17 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, Pressable, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import dayjs from "dayjs";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { promptForPushAfterAction } from "@/src/push";
 import { Avatar } from "@/src/Avatars";
 import { toast } from "@/src/toast";
+import { ReportSheet } from "@/src/safety";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(0)}`;
 
@@ -20,10 +21,13 @@ export default function PublicProfile() {
   const [p, setP] = useState<any>(null);
   const [me, setMe] = useState<any>(null);
   const [err, setErr] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
     authStore.getUser().then(setMe);
     api(`/users/${id}`).then(setP).catch((e) => setErr(e.message));
+    api(`/blocks/status/${id}`).then((r) => setBlocked(r.blocked)).catch(() => {});
   }, [id]);
 
   const message = async () => {
@@ -51,7 +55,15 @@ export default function PublicProfile() {
           {p.institution_name ? <Text style={styles.inst}>{p.institution_name}</Text> : null}
           {p.bio ? <Text style={styles.bio}>{p.bio}</Text> : null}
           <Text style={styles.since}>Member since {dayjs(p.created_at).format("MMM YYYY")} · {p.role_mode}</Text>
-          {!isMe && <Button title="Message" variant="outline" onPress={message} style={{ marginTop: theme.spacing.sm, alignSelf: "stretch" }} testID="profile-message-btn" />}
+          {!isMe && !blocked && <Button title="Message" variant="outline" onPress={message} style={{ marginTop: theme.spacing.sm, alignSelf: "stretch" }} testID="profile-message-btn" />}
+          {!isMe && (blocked ? (
+            <Button title="Unblock" variant="ghost" testID="profile-unblock-btn" onPress={async () => { await api(`/blocks/${id}`, { method: "DELETE" }); setBlocked(false); toast.success("Unblocked"); }} />
+          ) : (
+            <Pressable onPress={() => setReportOpen(true)} style={styles.reportRow} testID="profile-report-btn">
+              <Ionicons name="flag-outline" size={16} color={theme.colors.onSurfaceSecondary} />
+              <Text style={styles.reportText}>Report or block</Text>
+            </Pressable>
+          ))}
         </View>
 
         <View style={styles.statsRow}>
@@ -91,6 +103,7 @@ export default function PublicProfile() {
           ))}
         </Section>
       </ScrollView>
+      <ReportSheet visible={reportOpen} onClose={() => setReportOpen(false)} targetType="user" targetId={p.id} userId={p.id} userName={p.display_name} onBlocked={() => setBlocked(true)} />
     </SafeAreaView>
   );
 }
@@ -117,8 +130,10 @@ function Section({ title, empty, children }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
+  reportRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, justifyContent: "center" },
+  reportText: { color: theme.colors.onSurfaceSecondary, fontSize: 13, fontWeight: "600" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.md },
   headerTitle: { fontSize: 16, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
   banner: { alignItems: "center", padding: theme.spacing.xl, backgroundColor: theme.colors.brandTertiary, borderRadius: theme.radius.lg, gap: 6 },
@@ -137,4 +152,4 @@ const styles = StyleSheet.create({
   itemMeta: { fontSize: 12, color: theme.colors.onSurfaceSecondary, marginTop: 2 },
   review: { paddingVertical: theme.spacing.md, borderTopWidth: 1, borderTopColor: theme.colors.border, gap: 4 },
   empty: { textAlign: "center", color: theme.colors.muted, marginTop: theme.spacing.xxl },
-});
+}));

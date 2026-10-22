@@ -3,12 +3,15 @@ from __future__ import annotations
 
 from html import escape
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 
-from core import db, now, make_id, strip_id, get_current_user, safe_regex, PUBLIC_APP_URL
+from core import db, now, make_id, strip_id, get_current_user, get_optional_user, safe_regex, PUBLIC_APP_URL
 from models import ListingIn, ListingUpdateIn, ReviewIn
 from moderation import moderate_listing, screen_review
+from trust import blocked_ids, is_limited, listing_asks_offapp, NEW_MAX_LISTINGS
 
 router = APIRouter(tags=["listings"])
 
@@ -24,8 +27,13 @@ async def _owned_listing(listing_id: str, user: dict) -> dict:
 
 @router.get("/listings")
 async def list_listings(q: str = "", category_slug: str = "", listing_type: str = "",
-                        institution_id: str = "", province: str = "", limit: int = 50):
+                        institution_id: str = "", province: str = "", limit: int = 50,
+                        viewer: Optional[dict] = Depends(get_optional_user)):
     query: dict = {"status": "active"}
+    if viewer:
+        hidden = await blocked_ids(viewer["id"])
+        if hidden:
+            query["provider_id"] = {"$nin": list(hidden)}
     if category_slug:
         query["category_slug"] = category_slug
     if listing_type:
@@ -35,7 +43,8 @@ async def list_listings(q: str = "", category_slug: str = "", listing_type: str 
     if q.strip():
         rx = safe_regex(q)
         query["$or"] = [{"title": {"$regex": rx, "$options": "i"}}, {"description": {"$regex": rx, "$options": "i"}}]
-    return await db.listings.find(query, {"_id": 0}).sort("created_at", -1).limit(min(limit, 100)).to_list(100)
+    # Verified students first, then newest
+    return await db.listings.find(query, {"_id": 0}).sort([("provider_verified", -1), ("created_at", -1)]).limit(min(limit, 100)).to_list(100)
 
 
 @router.get("/my/listings")
@@ -53,13 +62,21 @@ async def get_listing(listing_id: str):
 
 @router.post("/listings")
 async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)):
+    if is_limited(user):
+        active = await db.listings.count_documents({"provider_id": user["id"], "status": {"$in": ["active", "held"]}})
+        if active >= NEW_MAX_LISTINGS:
+            raise HTTPException(403, f"New or unverified accounts can have up to {NEW_MAX_LISTINGS} active listings. "
+                                     "Verify your school email to unlock more.")
     doc = {
         "id": make_id(), "provider_id": user["id"], "provider_name": user["display_name"],
+        "provider_verified": bool(user.get("verified_school")),
         "institution_id": user.get("institution_id"), "institution_name": user.get("institution_name"),
         **body.model_dump(),
         "status": "active", "rating_avg": 0.0, "rating_count": 0, "created_at": now(),
     }
     doc.update(await moderate_listing(f"{body.title}\n{body.description}", doc["id"], "listing", user["id"]))
+    if listing_asks_offapp(f"{body.title}\n{body.description}"):
+        doc.update({"status": "held", "held_reason": "off_platform_payment", "offapp_flag": True})
     await db.listings.insert_one(doc)
     return strip_id(doc)
 
@@ -131,7 +148,7 @@ async def create_review(body: ReviewIn, user: dict = Depends(get_current_user)):
     doc.update(await screen_review(body.comment, doc["id"], user["id"]))
     await db.reviews.insert_one(doc)
     await _recompute_rating(booking["listing_id"])
-    await db.bookings.update_one({"id": body.booking_id}, {"$set": {"status": "reviewed"}})
+    await db.bookings.update_one({"id": body.booking_id}, {"$set": {"reviewed": True, "reviewed_at": now()}})
     return strip_id(doc)
 
 

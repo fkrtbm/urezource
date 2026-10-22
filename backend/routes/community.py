@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from core import db, logger, now, as_utc, make_id, strip_id, public_user, get_current_user, safe_regex, APP_NAME
 from routes.guides import public_guide
 from institutions_seed import PROVINCES
-from models import ReportIn, SupportIn, RegisterPushIn, SendCodeIn, VerifyCodeIn, AIRequestIn
+from models import SupportIn, RegisterPushIn, SendCodeIn, VerifyCodeIn, AIRequestIn
 from services import (
     send_email, verification_code_email, register_push_upstream, put_object_sync, get_object_sync, parse_query_with_llm,
 )
@@ -84,15 +84,7 @@ async def read_one(nid: str, user: dict = Depends(get_current_user)):
     return {"ok": True}
 
 
-# ---------------------------------------------------------------- reports & support
-@router.post("/reports")
-async def create_report(body: ReportIn, user: dict = Depends(get_current_user)):
-    doc = {"id": make_id(), "reporter_id": user["id"], "reporter_name": user["display_name"],
-           **body.model_dump(), "status": "open", "created_at": now()}
-    await db.reports.insert_one(doc)
-    return {"ok": True, "id": doc["id"]}
-
-
+# ---------------------------------------------------------------- support
 @router.post("/support")
 async def support(body: SupportIn, user: dict = Depends(get_current_user)):
     doc = {"id": make_id(), "user_id": user["id"], "user_email": user["email"],
@@ -187,6 +179,7 @@ async def confirm_school_code(body: VerifyCodeIn, user: dict = Depends(get_curre
         raise HTTPException(400, "Invalid code")
     await db.users.update_one({"id": user["id"]}, {"$set": {
         "verified_school": True, "verified_school_email": rec["school_email"], "verified_at": now()}})
+    await db.listings.update_many({"provider_id": user["id"]}, {"$set": {"provider_verified": True}})
     await db.verify_codes.delete_one({"user_id": user["id"]})
     return strip_id(dict(await db.users.find_one({"id": user["id"]})))
 

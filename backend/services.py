@@ -168,6 +168,43 @@ def password_reset_email(display_name: str, reset_url: str) -> tuple[str, str]:
     return subject, html
 
 
+def _money(cents: int, currency: str) -> str:
+    return f"${int(cents) / 100:,.2f} {escape((currency or 'cad').upper())}"
+
+
+def booking_receipt_email(booking: dict, customer_name: str) -> tuple[str, str]:
+    subject = f"Your {EMAIL_FROM_NAME} receipt — {booking['listing_title'][:60]}"
+    cur = booking.get("currency", "cad")
+    amount, fee = int(booking["amount_cents"]), int(booking.get("platform_fee_cents", 0))
+    tip = int(booking.get("tip_cents", 0))
+    paid = booking.get("paid_at")
+    paid_str = paid.strftime("%b %d, %Y %H:%M UTC") if hasattr(paid, "strftime") else escape(str(paid or ""))
+    row = ('<tr><td style="padding:8px 0;color:#555;font-size:14px">{0}</td>'
+           '<td style="padding:8px 0;text-align:right;font-size:14px;color:#111">{1}</td></tr>')
+    rows = "".join([
+        row.format("Booking", escape(booking["listing_title"])),
+        row.format("Provider", escape(booking.get("provider_name", ""))),
+        row.format("Receipt #", escape(booking["id"][:8].upper())),
+        row.format("Paid on", paid_str),
+        row.format("Service price", _money(amount, cur)),
+        row.format("Service fee", _money(fee, cur)),
+    ] + ([row.format("Tip (100% to provider)", _money(tip, cur))] if tip else []))
+    html = email_shell(
+        f'<p style="font-size:15px">Hi {escape(customer_name)},</p>'
+        f'<p style="font-size:15px">Thanks for your payment. It is protected by uRezource Payment Protection '
+        f'and held until your booking is complete. '
+        f'Keep this email as your proof of payment.</p>'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+        f'style="border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;margin:16px 0">{rows}'
+        f'<tr><td style="padding:12px 0;font-weight:800;font-size:16px;border-top:1px solid #e5e5e5">Total paid</td>'
+        f'<td style="padding:12px 0;text-align:right;font-weight:800;font-size:16px;color:#16A34A;'
+        f'border-top:1px solid #e5e5e5">{_money(amount + fee + tip, cur)}</td></tr></table>'
+        f'<p style="font-size:13px;color:#555">You can view this booking anytime in the Bookings tab of the app. '
+        f'If the booking is cancelled, your refund will go back to the original payment method.</p>'
+    )
+    return subject, html
+
+
 # ---------------------------------------------------------------------------
 # Push (Emergent managed relay) — dormant until EMERGENT_PUSH_KEY is real
 # ---------------------------------------------------------------------------
@@ -223,6 +260,8 @@ async def create_notification(*, user_id: str, kind: str, title: str, body: str,
     if kind == "message" and not user.get("notify_messages", True):
         return
     if kind == "marketing" and not user.get("notify_marketing", False):
+        return
+    if kind == "school_guide" and not user.get("notify_guides", True):
         return
     await db.notifications.insert_one({
         "id": make_id(), "user_id": user_id, "kind": kind, "title": title,

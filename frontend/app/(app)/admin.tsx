@@ -1,18 +1,18 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, Pressable, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Card } from "@/src/ui";
 import { api } from "@/src/api";
 import { toast } from "@/src/toast";
+import { AdminDisputes, AdminReports, AdminMeetupSpots } from "@/src/AdminSafety";
 
 export default function Admin() {
   const router = useRouter();
   const [stats, setStats] = useState<any>(null);
-  const [reports, setReports] = useState<any[]>([]);
   const [unmatched, setUnmatched] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [queue, setQueue] = useState<any[]>([]);
@@ -20,10 +20,10 @@ export default function Admin() {
 
   const load = async () => {
     try {
-      const [s, r, u, m, q] = await Promise.all([
-        api("/admin/stats"), api("/admin/reports"), api("/admin/users"), api("/admin/ai-unmatched"), api("/admin/moderation"),
+      const [s, u, m, q] = await Promise.all([
+        api("/admin/stats"), api("/admin/users"), api("/admin/ai-unmatched"), api("/admin/moderation"),
       ]);
-      setStats(s); setReports(r); setUsers(u); setUnmatched(m); setQueue(q);
+      setStats(s); setUsers(u); setUnmatched(m); setQueue(q);
     } catch (e: any) { toast.error(e.message); router.back(); }
   };
   useEffect(() => { load(); }, []);
@@ -36,13 +36,6 @@ export default function Admin() {
       setStats((s: any) => s ? { ...s, held: Math.max(0, (s.held || 1) - 1) } : s);
       toast.success(action === "approve" ? "Approved — now live" : "Removed");
     } catch (e: any) { toast.error(e.message); }
-    finally { setBusy(null); }
-  };
-
-  const resolveReport = async (r: any) => {
-    setBusy(r.id);
-    try { await api(`/admin/reports/${r.id}/resolve`, { method: "POST" }); setReports((p) => p.filter((x) => x.id !== r.id)); }
-    catch (e: any) { toast.error(e.message); }
     finally { setBusy(null); }
   };
 
@@ -93,22 +86,9 @@ export default function Admin() {
           }
         </Card>
 
-        <Card>
-          <Text style={styles.section}>Open reports ({reports.filter((r) => r.status === "open").length})</Text>
-          {reports.filter((r) => r.status === "open").length === 0 ? <Text style={styles.empty}>No open reports.</Text> :
-            reports.filter((r) => r.status === "open").slice(0, 8).map((r) => (
-              <View key={r.id} style={[styles.item, { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.itemTitle}>{r.target_type}: {r.target_id.slice(0, 8)}</Text>
-                  <Text style={styles.itemMeta}>{r.reason}{r.reporter_name ? ` · by ${r.reporter_name}` : ""}</Text>
-                </View>
-                <Pressable onPress={() => resolveReport(r)} disabled={busy === r.id} hitSlop={8} testID={`resolve-${r.id}`}>
-                  <Ionicons name="checkmark-done-circle" size={26} color={theme.colors.brandPrimary} />
-                </Pressable>
-              </View>
-            ))
-          }
-        </Card>
+        <AdminDisputes onChange={load} />
+        <AdminReports onChange={load} />
+        <AdminMeetupSpots />
 
         <Card>
           <Text style={styles.section}>AI Unmatched Demand ({unmatched.length})</Text>
@@ -136,7 +116,7 @@ export default function Admin() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
@@ -153,4 +133,4 @@ const styles = StyleSheet.create({
   reason: { fontSize: 11, fontWeight: "700", color: theme.colors.warning, textTransform: "capitalize" },
   modBtn: { flex: 1, height: 40, borderRadius: theme.radius.pill, alignItems: "center", justifyContent: "center" },
   modBtnText: { fontSize: 13, fontWeight: "700" },
-});
+}));

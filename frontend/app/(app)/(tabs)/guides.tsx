@@ -1,11 +1,11 @@
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, TextInput, ScrollView, RefreshControl } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, TextInput, ScrollView, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { api } from "@/src/api";
 import { AvatarStack, Person } from "@/src/Avatars";
 import { Chip } from "@/src/ui";
@@ -116,7 +116,7 @@ export default function Guides() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { padding: theme.spacing.lg, flexDirection: "row", alignItems: "center", gap: theme.spacing.md },
   addBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
@@ -137,4 +137,4 @@ const styles = StyleSheet.create({
   emptyBox: { alignItems: "center", padding: theme.spacing.xl, gap: theme.spacing.sm, marginTop: theme.spacing.xl },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: theme.colors.onSurface },
   empty: { textAlign: "center", color: theme.colors.muted },
-});
+}));

@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, RefreshControl } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -6,7 +6,7 @@ import Ionicons, { type IoniconsIconName } from "@react-native-vector-icons/ioni
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { api } from "@/src/api";
 
 dayjs.extend(relativeTime);
@@ -65,7 +65,7 @@ export default function Notifications() {
           }
           renderItem={({ item }) => (
             <Pressable testID={`notif-${item.id}`} onPress={() => openNotif(item)} style={[styles.row, !item.read && styles.rowUnread]}>
-              <View style={[styles.icon, { backgroundColor: item.kind === "booking" ? "#FFF1D6" : theme.colors.brandTertiary }]}>
+              <View style={[styles.icon, { backgroundColor: item.kind === "booking" ? theme.colors.warningSoft : theme.colors.brandTertiary }]}>
                 <Ionicons name={ICONS[item.kind] || "notifications"} size={18} color={item.kind === "booking" ? theme.colors.warning : theme.colors.brandPrimary} />
               </View>
               <View style={{ flex: 1 }}>
@@ -82,7 +82,7 @@ export default function Notifications() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
@@ -96,4 +96,4 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", padding: theme.spacing.xl, gap: theme.spacing.md, marginTop: theme.spacing.xxl },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: theme.colors.onSurface },
   emptySub: { fontSize: 14, color: theme.colors.onSurfaceSecondary, textAlign: "center" },
-});
+}));

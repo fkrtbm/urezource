@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
+import { View, Text, TextInput, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { toast } from "@/src/toast";
@@ -66,7 +66,7 @@ export default function ResetPassword() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   container: { padding: theme.spacing.lg, paddingTop: theme.spacing.xxl, gap: theme.spacing.sm },
   title: { fontSize: 28, fontWeight: "800", color: theme.colors.onSurface, marginTop: theme.spacing.lg, letterSpacing: -0.5 },
@@ -74,4 +74,4 @@ const styles = StyleSheet.create({
   pwRow: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md, paddingRight: 6 },
   input: { height: 54, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: theme.spacing.lg, fontSize: 16, color: theme.colors.onSurface },
   err: { color: theme.colors.error, marginTop: theme.spacing.md, fontWeight: "600" },
-});
+}));

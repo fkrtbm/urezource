@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Text, StyleSheet, Pressable, Platform } from "react-native";
+import { Text, Pressable, Platform } from "react-native";
 import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import NetInfo from "@react-native-community/netinfo";
-import { theme } from "./theme";
+import { theme, themed } from "./theme";
 
 type Kind = "success" | "error" | "info";
 type ToastMsg = { id: number; text: string; kind: Kind };
@@ -66,10 +66,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   offline: { position: "absolute", left: 16, right: 16, height: 36, borderRadius: theme.radius.pill, backgroundColor: theme.colors.brandSecondary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, zIndex: 1000 },
   offlineText: { fontSize: 12, fontWeight: "700", color: theme.colors.onBrandSecondary },
   toast: { position: "absolute", left: 16, right: 16, zIndex: 1001 },
   toastInner: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceTertiary, borderWidth: 1, borderColor: theme.colors.borderStrong },
   toastText: { flex: 1, fontSize: 13, fontWeight: "600", color: theme.colors.onSurface },
-});
+}));

@@ -1,15 +1,16 @@
-import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import { Image } from "expo-image";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Chip } from "@/src/ui";
 import { api } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
+import { AvailabilityEditor } from "@/src/booking-ui";
 
 export default function CreateListing() {
   const router = useRouter();
@@ -23,6 +24,7 @@ export default function CreateListing() {
   const [cat, setCat] = useState("");
   const [location, setLocation] = useState("");
   const [avail, setAvail] = useState("");
+  const [weekly, setWeekly] = useState<any>({ days: [0, 1, 2, 3, 4], start: "10:00", end: "18:00", slot_minutes: 60 });
   const [photos, setPhotos] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -34,6 +36,7 @@ export default function CreateListing() {
       api(`/listings/${editId}`).then((l) => {
         setTitle(l.title); setDescription(l.description); setPriceCad(l.price_cents ? String(l.price_cents / 100) : "");
         setLtype(l.listing_type); setCat(l.category_slug); setLocation(l.location || ""); setAvail(l.availability || ""); setPhotos(l.photos || []);
+        if (l.weekly_availability) setWeekly(l.weekly_availability);
       }).catch((e) => { toast.error(e.message); router.back(); });
     }
   }, [editId]);
@@ -58,6 +61,7 @@ export default function CreateListing() {
       const payload = {
         title: title.trim(), description: description.trim(), category_slug: cat, listing_type: ltype,
         price_cents: priceCents, currency: "cad", photos, location, availability: avail, cancellation_policy: "flexible",
+        ...(ltype === "service" ? { weekly_availability: weekly } : {}),
       };
       const l = isEdit
         ? await api(`/listings/${editId}`, { method: "PATCH", body: JSON.stringify(payload) })
@@ -99,14 +103,21 @@ export default function CreateListing() {
           <TextInput testID="create-desc" style={[styles.input, { minHeight: 100, textAlignVertical: "top" }]} placeholder="Describe your offering" placeholderTextColor={theme.colors.muted} value={description} onChangeText={setDescription} multiline />
           <TextInput testID="create-price" style={styles.input} placeholder="Price CAD (0 for free)" placeholderTextColor={theme.colors.muted} value={priceCad} onChangeText={setPriceCad} keyboardType="numeric" />
           <TextInput testID="create-location" style={styles.input} placeholder="Location (optional)" placeholderTextColor={theme.colors.muted} value={location} onChangeText={setLocation} />
-          <TextInput testID="create-avail" style={styles.input} placeholder="Availability (optional)" placeholderTextColor={theme.colors.muted} value={avail} onChangeText={setAvail} />
+          <TextInput testID="create-avail" style={styles.input} placeholder="Availability notes (optional)" placeholderTextColor={theme.colors.muted} value={avail} onChangeText={setAvail} />
+
+          {ltype === "service" && (
+            <>
+              <Text style={styles.label}>Weekly availability — students pick an open slot</Text>
+              <AvailabilityEditor value={weekly} onChange={setWeekly} />
+            </>
+          )}
 
           <Text style={styles.label}>Photos ({photos.length})</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm, paddingVertical: 4 }}>
             {photos.map((id) => (
               <Pressable key={id} onPress={() => removePhoto(id)} testID={`photo-${id}`}>
                 <Image source={{ uri: fileUrl(id) }} style={styles.thumb} contentFit="cover" />
-                <View style={styles.removeBadge}><Ionicons name="close" size={12} color="#fff" /></View>
+                <View style={styles.removeBadge}><Ionicons name="close" size={12} color="#FFFFFF" /></View>
               </Pressable>
             ))}
             <Pressable onPress={addPhoto} disabled={uploading} style={styles.addPhoto} testID="add-photo-btn">
@@ -122,7 +133,7 @@ export default function CreateListing() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
@@ -131,4 +142,4 @@ const styles = StyleSheet.create({
   thumb: { width: 84, height: 84, borderRadius: theme.radius.md },
   removeBadge: { position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
   addPhoto: { width: 84, height: 84, borderRadius: theme.radius.md, borderWidth: 2, borderColor: theme.colors.brandPrimary, borderStyle: "dashed", alignItems: "center", justifyContent: "center" },
-});
+}));

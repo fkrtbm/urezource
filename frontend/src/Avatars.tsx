@@ -1,7 +1,7 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text } from "react-native";
 import { Image } from "expo-image";
-import { theme } from "./theme";
+import { theme, themed } from "./theme";
 import { fileUrl } from "./uploads";
 
 export type Person = { id: string; display_name: string; avatar_url?: string | null };
@@ -34,9 +34,9 @@ export function AvatarStack({ people, size = 28, max = 4 }: { people: Person[]; 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   fallback: { backgroundColor: theme.colors.brandTertiary, alignItems: "center", justifyContent: "center" },
   initial: { color: theme.colors.onBrandTertiary, fontWeight: "800" },
   ring: { borderWidth: 2, borderColor: theme.colors.surfaceSecondary },
   extra: { marginLeft: 6, fontSize: 12, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
-});
+}));

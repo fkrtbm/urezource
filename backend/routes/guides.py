@@ -1,14 +1,16 @@
 """Guides (incl. group co-authoring, search, tags, bookmarks)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
-
+import asyncio
 from typing import Optional
 
-from core import db, now, make_id, strip_id, get_current_user, get_optional_user, safe_regex
+from fastapi import APIRouter, Depends, HTTPException
+
+from core import db, logger, now, make_id, strip_id, get_current_user, get_optional_user, safe_regex
 from models import GuideIn, GuideInviteIn
 from moderation import moderate_listing, suggest_guide_tags
 from services import create_notification
+from trust import blocked_ids, listing_asks_offapp
 
 router = APIRouter(tags=["guides"])
 
@@ -25,8 +27,13 @@ def public_guide(g: dict, viewer_id: Optional[str] = None) -> dict:
 
 
 @router.get("/guides")
-async def list_guides(q: str = "", tag: str = "", institution_id: str = "", author_id: str = "", limit: int = 50):
+async def list_guides(q: str = "", tag: str = "", institution_id: str = "", author_id: str = "", limit: int = 50,
+                      viewer: Optional[dict] = Depends(get_optional_user)):
     query: dict = {"status": "published"}
+    if viewer:
+        hidden = await blocked_ids(viewer["id"])
+        if hidden:
+            query["author_id"] = {"$nin": list(hidden)}
     if tag:
         query["tags"] = tag.strip().lower()[:40]
     if institution_id:
@@ -93,6 +100,8 @@ async def create_guide(body: GuideIn, user: dict = Depends(get_current_user)):
         **guide_data, "status": "published", "views": 0, "bookmarks": 0, "created_at": now(),
     }
     doc.update(await moderate_listing(f"{body.title}\n{body.body}", doc["id"], "guide", user["id"]))
+    if listing_asks_offapp(f"{body.title}\n{body.body}"):
+        doc.update({"status": "held", "held_reason": "off_platform_payment", "offapp_flag": True})
     await db.guides.insert_one(doc)
     for co in co_authors:
         await create_notification(
@@ -100,7 +109,28 @@ async def create_guide(body: GuideIn, user: dict = Depends(get_current_user)):
             body=f'"{body.title}" — you both get credit on uRezource.',
             link=f"/(app)/guide/{doc['id']}", meta={"guide_id": doc["id"]},
         )
+    if doc["status"] == "published" and doc.get("institution_id"):
+        asyncio.create_task(_notify_school(doc, {user["id"], *(c["id"] for c in co_authors)}))
     return strip_id(doc)
+
+
+async def _notify_school(guide: dict, skip: set) -> None:
+    """Tell classmates at the same school about a new guide (respects notify_guides)."""
+    try:
+        cursor = db.users.find(
+            {"institution_id": guide["institution_id"], "status": {"$ne": "deleted"},
+             "notify_guides": {"$ne": False}, "id": {"$nin": list(skip)}},
+            {"_id": 0, "id": 1},
+        ).limit(500)
+        async for u in cursor:
+            await create_notification(
+                user_id=u["id"], kind="school_guide",
+                title=f"New guide at {guide.get('institution_name') or 'your school'}",
+                body=f'{guide["author_name"]} posted "{guide["title"][:80]}"',
+                link=f"/(app)/guide/{guide['id']}", meta={"guide_id": guide["id"]},
+            )
+    except Exception as e:
+        logger.warning(f"school guide fan-out failed: {e}")
 
 
 @router.delete("/guides/{guide_id}")

@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Share, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Share, Platform, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -7,12 +7,15 @@ import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { promptForPushAfterAction } from "@/src/push";
 import { fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
+import { Sheet } from "@/src/Sheet";
+import { ReportSheet, SafetyTipsSheet, safetyTipsSeen } from "@/src/safety";
+import { SlotPicker, RentalDatePicker, ProtectionBadge } from "@/src/booking-ui";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
 
@@ -26,6 +29,12 @@ export default function ListingDetail() {
   const [uid, setUid] = useState("");
   const [fav, setFav] = useState(false);
   const [loadErr, setLoadErr] = useState("");
+  const [showBook, setShowBook] = useState(false);
+  const [showTips, setShowTips] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [slot, setSlot] = useState("");
+  const [range, setRange] = useState({ start: "", end: "" });
+  const [notes, setNotes] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -38,12 +47,26 @@ export default function ListingDetail() {
     })();
   }, [id]);
 
+  const needsPicker = listing?.listing_type === "rental" || !!listing?.weekly_availability?.days?.length;
+  const inPerson = listing?.listing_type === "rental" || listing?.listing_type === "service";
+
   const onBook = async () => {
     if (!listing) return;
-    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (inPerson && !(await safetyTipsSeen())) { setShowTips(true); return; }
+    setShowBook(true);
+  };
+
+  const confirmBook = async () => {
+    if (!listing) return;
+    if (listing.listing_type === "rental" && (!range.start || !range.end)) return toast.error("Pick your rental dates");
+    if (listing.listing_type !== "rental" && listing.weekly_availability?.days?.length && !slot) return toast.error("Pick a time slot");
     setBooking(true);
     try {
-      const b = await api("/bookings", { method: "POST", body: JSON.stringify({ listing_id: listing.id }) });
+      const body: any = { listing_id: listing.id, notes };
+      if (listing.listing_type === "rental") { body.start_date = range.start; body.end_date = range.end; } else if (slot) body.scheduled_at = slot;
+      const b = await api("/bookings", { method: "POST", body: JSON.stringify(body) });
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setShowBook(false);
       router.push(`/(app)/booking/${b.id}`);
       promptForPushAfterAction("booking");
     } catch (e: any) { toast.error(e.message); }
@@ -65,10 +88,7 @@ export default function ListingDetail() {
     catch (e: any) { setFav((f) => !f); toast.error(e.message); }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   };
-  const onReport = async () => {
-    try { await api("/reports", { method: "POST", body: JSON.stringify({ target_type: "listing", target_id: listing.id, reason: "Reported by user" }) }); toast.success("Reported. Thanks for keeping uRezource safe."); }
-    catch (e: any) { toast.error(e.message); }
-  };
+  const onReport = () => setShowReport(true);
   const onShare = async () => {
     try {
       const s = await api(`/listings/${listing.id}/share`);
@@ -168,6 +188,8 @@ export default function ListingDetail() {
             </View>
           )}
 
+          {listing.price_cents > 0 && <ProtectionBadge b={{ payout_status: "none" }} />}
+
           <Text style={styles.section}>Reviews ({reviews.length})</Text>
           {reviews.length === 0 ? <Text style={styles.meta}>No reviews yet.</Text> :
             reviews.slice(0, 5).map((r) => (
@@ -193,11 +215,26 @@ export default function ListingDetail() {
           </>
         )}
       </View>
+
+      <SafetyTipsSheet visible={showTips} onClose={() => setShowTips(false)} onContinue={() => { setShowTips(false); setShowBook(true); }} />
+      <ReportSheet visible={showReport} onClose={() => setShowReport(false)} targetType="listing" targetId={listing.id}
+        userId={isOwner ? undefined : listing.provider_id} userName={listing.provider_name} onBlocked={() => router.back()} />
+      <Sheet visible={showBook} onClose={() => setShowBook(false)} title={listing.listing_type === "rental" ? "Choose rental dates" : needsPicker ? "Pick a time" : "Confirm booking"} testID="book-sheet">
+        {listing.listing_type === "rental" ? (
+          <RentalDatePicker listingId={listing.id} start={range.start} end={range.end} onChange={(s2, e2) => setRange({ start: s2, end: e2 })} />
+        ) : (
+          <SlotPicker listingId={listing.id} value={slot} onChange={setSlot} />
+        )}
+        <TextInput style={styles.notes} placeholder="Note for the provider (optional)" placeholderTextColor={theme.colors.muted}
+          value={notes} onChangeText={setNotes} maxLength={1000} multiline testID="book-notes" />
+        <Text style={styles.meta}>You won't be charged yet. Pay after sending the request — uRezource holds the money until it's done.</Text>
+        <Button title="Send booking request" onPress={confirmBook} loading={booking} testID="book-confirm-btn" />
+      </Sheet>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   hero: { height: 260, backgroundColor: theme.colors.brandTertiary, alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" },
   heroScrim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.25)" },
@@ -222,5 +259,6 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: "row", justifyContent: "space-between" },
   review: { padding: theme.spacing.md, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md, gap: 4 },
   reviewComment: { fontSize: 13, color: theme.colors.onSurfaceSecondary },
+  notes: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.md, minHeight: 60, textAlignVertical: "top", color: theme.colors.onSurface, backgroundColor: theme.colors.surfaceTertiary },
   stickyFooter: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", gap: theme.spacing.sm, padding: theme.spacing.lg, backgroundColor: theme.colors.surface, borderTopWidth: 1, borderTopColor: theme.colors.border },
-});
+}));

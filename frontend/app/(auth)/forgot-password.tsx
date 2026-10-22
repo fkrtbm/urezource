@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
+import { View, Text, TextInput, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
 import { api } from "@/src/api";
 
@@ -64,7 +64,7 @@ export default function ForgotPassword() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   container: { padding: theme.spacing.lg, gap: theme.spacing.sm },
   back: { alignSelf: "flex-start", padding: theme.spacing.sm, marginBottom: theme.spacing.md },
@@ -73,4 +73,4 @@ const styles = StyleSheet.create({
   input: { height: 54, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: theme.spacing.lg, fontSize: 16, color: theme.colors.onSurface },
   err: { color: theme.colors.error, marginTop: theme.spacing.md, fontWeight: "600" },
   sentBox: { marginTop: theme.spacing.xl, padding: theme.spacing.xl, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.lg, alignItems: "center", gap: theme.spacing.sm },
-});
+}));

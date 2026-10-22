@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button } from "@/src/ui";
 import { api } from "@/src/api";
 import { toast } from "@/src/toast";
@@ -130,7 +130,7 @@ export default function CreateGuide() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.spacing.lg, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
   title: { fontSize: 18, fontWeight: "800", color: theme.colors.onSurface },
@@ -141,4 +141,4 @@ const styles = StyleSheet.create({
   addBtn: { width: 54, height: 54, borderRadius: theme.radius.md, backgroundColor: theme.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
   emailChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 8, height: 36, borderRadius: theme.radius.pill, backgroundColor: theme.colors.brandTertiary, borderWidth: 1, borderColor: theme.colors.border },
   emailChipText: { fontSize: 13, fontWeight: "600", color: theme.colors.onBrandTertiary },
-});
+}));

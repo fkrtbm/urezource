@@ -1,13 +1,14 @@
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, TextInput, Alert, Platform } from "react-native";
+import { View, Text, ScrollView, Pressable, ActivityIndicator, TextInput, Alert, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { api, authStore } from "@/src/api";
 import { Avatar, AvatarStack, Person } from "@/src/Avatars";
 import { toast } from "@/src/toast";
+import { ReportSheet } from "@/src/safety";
 
 export default function GuideDetail() {
   const { id, missing } = useLocalSearchParams<{ id: string; missing?: string }>();
@@ -16,6 +17,7 @@ export default function GuideDetail() {
   const [me, setMe] = useState<any>(null);
   const [notFound, setNotFound] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [coEmail, setCoEmail] = useState("");
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState("");
@@ -74,11 +76,16 @@ export default function GuideDetail() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="guide-detail-screen">
-      <Header onBack={() => router.back()} right={
+      <Header onBack={() => router.back()} right={<View style={{ flexDirection: "row", alignItems: "center" }}>
+        {!isAuthor && (
+          <Pressable onPress={() => setReportOpen(true)} hitSlop={10} testID="guide-report-btn" style={{ marginRight: theme.spacing.md }}>
+            <Ionicons name="flag-outline" size={22} color={theme.colors.onSurfaceSecondary} />
+          </Pressable>
+        )}
         <Pressable onPress={toggleSave} hitSlop={10} testID="guide-bookmark-btn">
           <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={24} color={theme.colors.brandPrimary} />
         </Pressable>
-      } />
+      </View>} />
       <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <View style={styles.cover}>
           <Ionicons name={everyone.length > 1 ? "people" : "book"} size={36} color={theme.colors.brandPrimary} />
@@ -151,6 +158,7 @@ export default function GuideDetail() {
           </View>
         )}
       </ScrollView>
+      <ReportSheet visible={reportOpen} onClose={() => setReportOpen(false)} targetType="guide" targetId={guide.id} userId={guide.author_id} userName={guide.author_name} onBlocked={() => router.back()} />
     </SafeAreaView>
   );
 }
@@ -165,7 +173,7 @@ function Header({ onBack, right }: { onBack: () => void; right?: React.ReactNode
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.md },
   headerTitle: { fontSize: 16, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
@@ -186,4 +194,4 @@ const styles = StyleSheet.create({
   input: { flex: 1, height: 48, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceTertiary, paddingHorizontal: theme.spacing.lg, fontSize: 14, color: theme.colors.onSurface },
   addBtn: { width: 48, height: 48, borderRadius: theme.radius.md, backgroundColor: theme.colors.brandPrimary, alignItems: "center", justifyContent: "center" },
   empty: { textAlign: "center", color: theme.colors.muted, marginTop: theme.spacing.xxl },
-});
+}));

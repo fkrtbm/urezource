@@ -1,7 +1,7 @@
 import React from "react";
-import { View, StyleSheet, Pressable, Text, ViewStyle, StyleProp, ActivityIndicator, Platform } from "react-native";
+import { View, Pressable, Text, ViewStyle, StyleProp, ActivityIndicator, Platform } from "react-native";
 import { BlurView } from "expo-blur";
-import { theme } from "./theme";
+import { theme, themed } from "./theme";
 
 export function Button({
   title, onPress, variant = "primary", disabled, loading, style, testID,
@@ -63,13 +63,13 @@ export function Wordmark({ size = 28, color = theme.colors.onSurface }: { size?:
 
 export function GlassBar({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
-    <BlurView intensity={70} tint="dark" style={[styles.glassBar, style]}>
+    <BlurView intensity={70} tint={theme.mode} style={[styles.glassBar, style]}>
       {children}
     </BlurView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   btn: {
     height: 54,
     borderRadius: theme.radius.pill,
@@ -103,6 +103,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.glassBorder,
     overflow: "hidden",
-    backgroundColor: Platform.OS === "web" ? theme.colors.glassLight : "rgba(20,20,20,0.55)",
+    backgroundColor: Platform.OS === "web" ? theme.colors.glassLight : theme.mode === "dark" ? "rgba(20,20,20,0.55)" : "rgba(255,255,255,0.6)",
   },
-});
+}));

@@ -2,14 +2,14 @@ import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";
 import * as Linking from "expo-linking";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { LogBox, Platform, StatusBar } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
-import { theme } from "@/src/theme";
+import { theme, themeStore } from "@/src/theme";
 import { ToastProvider, toast } from "@/src/toast";
 import { authStore } from "@/src/api";
 import { AnimatedSplash } from "@/src/AnimatedSplash";
@@ -40,10 +40,19 @@ if (Platform.OS === "android") {
 }
 
 export default function RootLayout() {
-  const [loaded, error] = useIconFonts();
+  const [fontsLoaded, error] = useIconFonts();
+  const [themeReady, setThemeReady] = useState(false);
+  const [themeV, setThemeV] = useState(themeStore.getVersion());
+  useEffect(() => {
+    const unsub = themeStore.subscribe(setThemeV);
+    themeStore.init().finally(() => setThemeReady(true));
+    return unsub;
+  }, []);
+  const loaded = fontsLoaded && themeReady;
   const router = useRouter();
 
-  useEffect(() => { if (loaded || error) SplashScreen.hideAsync(); }, [loaded, error]);
+  // The AnimatedSplash overlay hides the native splash once it's painted (seamless hand-off); this is a safety net.
+  useEffect(() => { if (loaded || error) { const t = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 2500); return () => clearTimeout(t); } }, [loaded, error]);
 
   // Expired/invalid session anywhere in the app → back to login
   useEffect(() => {
@@ -93,16 +102,16 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <SafeAreaProvider>
         <ToastProvider>
-        <StatusBar barStyle="light-content" backgroundColor={theme.colors.surface} />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.surface } }}>
+        <StatusBar barStyle={theme.mode === "dark" ? "light-content" : "dark-content"} backgroundColor={theme.colors.surface} />
+        <Stack key={`theme-${themeV}`} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.surface } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(app)" />
           <Stack.Screen name="listing/[id]" options={{ presentation: "card" }} />
         </Stack>
-        <AnimatedSplash ready={loaded || !!error} />
         </ToastProvider>
       </SafeAreaProvider>
+      <AnimatedSplash ready={loaded || !!error} />
     </GestureHandlerRootView>
   );
 }

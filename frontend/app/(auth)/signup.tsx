@@ -1,10 +1,10 @@
-import { View, Text, StyleSheet, TextInput, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
+import { View, Text, TextInput, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 import { Button, Wordmark } from "@/src/ui";
 import { SocialButtons } from "@/src/SocialButtons";
 import { api, authStore } from "@/src/api";
@@ -67,7 +67,7 @@ export default function Signup() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   container: { padding: theme.spacing.lg, gap: theme.spacing.sm },
   back: { alignSelf: "flex-start", padding: theme.spacing.sm, marginBottom: theme.spacing.md },
@@ -78,4 +78,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.lg, fontSize: 16, color: theme.colors.onSurface,
   },
   err: { color: theme.colors.error, marginTop: theme.spacing.md, fontWeight: "600" },
-});
+}));

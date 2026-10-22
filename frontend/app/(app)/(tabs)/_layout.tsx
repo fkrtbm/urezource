@@ -1,11 +1,11 @@
 import { Tabs } from "expo-router";
-import { View, StyleSheet, Pressable, Platform, useWindowDimensions } from "react-native";
+import { View, Pressable, Platform, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import Ionicons, { type IoniconsIconName } from "@react-native-vector-icons/ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
-import { theme } from "@/src/theme";
+import { theme, themed } from "@/src/theme";
 
 const ICONS: Record<string, { active: IoniconsIconName; inactive: IoniconsIconName }> = {
   explore:  { active: "compass",     inactive: "compass-outline" },
@@ -21,7 +21,7 @@ function FloatingTabBar({ state, descriptors, navigation }: any) {
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { bottom }]}>
       <View style={styles.pillShadow}>
-        <BlurView intensity={70} tint="dark" style={styles.pill}>
+        <BlurView intensity={70} tint={theme.mode} style={styles.pill}>
           {state.routes.map((route: any, index: number) => {
             const isFocused = state.index === index;
             const { options } = descriptors[route.key];
@@ -71,7 +71,7 @@ export default function TabsLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   pillShadow: {
     // Subtle floating shadow (RN 0.86 boxShadow works natively + on web)
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.pill,
     borderWidth: 1,
     borderColor: theme.colors.glassBorder,
-    backgroundColor: Platform.OS === "web" ? theme.colors.glassLight : "rgba(20,20,20,0.55)",
+    backgroundColor: Platform.OS === "web" ? theme.colors.glassLight : theme.mode === "dark" ? "rgba(20,20,20,0.55)" : "rgba(255,255,255,0.6)",
     overflow: "hidden",
   },
   tab: { paddingHorizontal: 4 },
@@ -97,4 +97,4 @@ const styles = StyleSheet.create({
   tabInnerActive: {
     backgroundColor: theme.colors.brandTertiary,
   },
-});
+}));

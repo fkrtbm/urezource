@@ -1,5 +1,10 @@
-"""Bookings lifecycle + Stripe Connect (onboarding, checkout, refunds, webhook)."""
+"""Bookings lifecycle with uRezource Payment Protection (hold → release), timeline, slots, tips, disputes,
+plus Stripe Connect (onboarding, separate charges & transfers, refunds, webhook)."""
 from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -7,17 +12,23 @@ from fastapi.responses import RedirectResponse
 from fastapi.concurrency import run_in_threadpool
 
 from core import (
-    db, logger, now, make_id, strip_id, get_current_user,
+    db, logger, now, as_utc, make_id, strip_id, get_current_user,
     PLATFORM_FEE_BPS, PUBLIC_APP_URL, STRIPE_CONFIGURED, STRIPE_WEBHOOK_SECRET,
 )
-from models import BookingIn
-from services import create_notification
+from models import BookingIn, PayIn, TipIn, ProgressIn, DisputeIn
+from services import create_notification, send_email, booking_receipt_email
+from trust import is_blocked_between, is_limited, NEW_MAX_BOOKING_CENTS
 
 router = APIRouter(tags=["bookings"])
 
-OPEN_STATES = ("pending", "confirmed")
+HOLD_DAYS = 3            # dispute window after the provider marks complete
+AUTO_RELEASE_DAYS = 7    # paid but never completed → release this long after the scheduled time
+MAX_TIP_CENTS = 50000
+OPEN_STATES = ("pending", "accepted", "confirmed", "in_progress")
+DISPUTE_REASONS = {"no_show", "not_as_described", "poor_quality", "safety", "other"}
 
 
+# ---------------------------------------------------------------- helpers
 async def _booking_for(booking_id: str, user: dict) -> dict:
     booking = await db.bookings.find_one({"id": booking_id})
     if not booking or user["id"] not in (booking["provider_id"], booking["customer_id"]):
@@ -25,6 +36,201 @@ async def _booking_for(booking_id: str, user: dict) -> dict:
     return booking
 
 
+def _step(step: str, by: Optional[str] = None, **extra) -> dict:
+    return {"$push": {"timeline": {"step": step, "at": now(), "by": by, **extra}}}
+
+
+async def _update(bid: str, fields: dict, step: Optional[str] = None, by: Optional[str] = None, **extra) -> dict:
+    upd: dict = {"$set": fields} if fields else {}
+    if step:
+        upd.update(_step(step, by, **extra))
+    if upd:
+        await db.bookings.update_one({"id": bid}, upd)
+    return await db.bookings.find_one({"id": bid}, {"_id": 0})
+
+
+async def _notify(user_id: str, title: str, body: str, bid: str) -> None:
+    await create_notification(user_id=user_id, kind="booking", title=title, body=body,
+                              link=f"/(app)/booking/{bid}", meta={"booking_id": bid})
+
+
+def _parse_slot(s: Optional[str]) -> Optional[datetime]:
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _provider_share(b: dict) -> int:
+    return int(b["amount_cents"]) + int(b.get("tip_cents", 0))
+
+
+def _total(b: dict) -> int:
+    return int(b["amount_cents"]) + int(b.get("platform_fee_cents", 0)) + int(b.get("tip_cents", 0))
+
+
+def _clean_tip(cents: int) -> int:
+    if cents < 0 or cents > MAX_TIP_CENTS:
+        raise HTTPException(400, "Tip must be between $0 and $500")
+    return int(cents)
+
+
+async def send_booking_receipt(booking_id: str) -> None:
+    """Email the customer a branded receipt once per paid booking (non-blocking on failure)."""
+    b = await db.bookings.find_one_and_update(
+        {"id": booking_id, "payment_status": "paid", "receipt_sent_at": {"$exists": False}},
+        {"$set": {"receipt_sent_at": now()}},
+    )
+    if not b:
+        return
+    customer = await db.users.find_one({"id": b["customer_id"]})
+    if not customer or not customer.get("email") or customer.get("status") == "deleted":
+        return
+    if not customer.get("notify_receipts", True):
+        return
+    try:
+        subject, html = booking_receipt_email(b, customer["display_name"])
+        await send_email(to=customer["email"], subject=subject, html=html)
+    except Exception as e:
+        logger.warning(f"receipt email failed for booking {booking_id}: {e}")
+        await db.bookings.update_one({"id": booking_id}, {"$unset": {"receipt_sent_at": ""}})
+
+
+async def _mark_paid(bid: str, by: Optional[str], extra: Optional[dict] = None) -> dict:
+    b = await db.bookings.find_one({"id": bid})
+    sched = _parse_slot(b.get("scheduled_at")) or _parse_slot(f"{b.get('end_date')}T23:59" if b.get("end_date") else None)
+    auto = (sched or now()) + timedelta(days=AUTO_RELEASE_DAYS)
+    fields = {"payment_status": "paid", "payout_status": "held", "status": "confirmed",
+              "paid_at": now(), "auto_release_at": auto, **(extra or {})}
+    b = await _update(bid, fields, "paid", by)
+    await _notify(b["provider_id"], "Booking paid — funds held",
+                  f"{b['customer_name']} paid for \"{b['listing_title']}\". uRezource holds the money until it's complete.", bid)
+    await send_booking_receipt(bid)
+    return b
+
+
+# ---------------------------------------------------------------- money movement
+async def release_funds(b: dict, by: str = "system", reason: str = "released") -> dict:
+    """Pay the provider their share (price + tip). Idempotent via atomic claim."""
+    claimed = await db.bookings.find_one_and_update(
+        {"id": b["id"], "payout_status": {"$in": ["held", "disputed"]}, "payment_status": {"$in": ["paid", "partially_refunded"]}},
+        {"$set": {"payout_status": "releasing"}},
+    )
+    if not claimed:
+        return await db.bookings.find_one({"id": b["id"]}, {"_id": 0})
+    share = int(claimed.get("payout_override_cents", _provider_share(claimed)))
+    fields = {"payout_status": "paid_out", "paid_out_at": now(), "payout_cents": max(share, 0), "dispute_open": False}
+    try:
+        if STRIPE_CONFIGURED and claimed.get("stripe_charge_id") and share > 0:
+            provider = await db.users.find_one({"id": claimed["provider_id"]})
+            tr = await run_in_threadpool(lambda: stripe.Transfer.create(
+                amount=share, currency=claimed.get("currency", "cad"), destination=provider["stripe_account_id"],
+                transfer_group=f"BOOKING_{claimed['id']}", source_transaction=claimed["stripe_charge_id"],
+                metadata={"booking_id": claimed["id"]}, idempotency_key=f"transfer:{claimed['id']}:v1",
+            ))
+            fields["stripe_transfer_id"] = tr.id
+    except Exception as e:
+        logger.warning(f"release failed for {claimed['id']}: {e}")
+        await db.bookings.update_one({"id": claimed["id"]}, {"$set": {"payout_status": "held", "release_error": str(e)[:300]}})
+        return await db.bookings.find_one({"id": claimed["id"]}, {"_id": 0})
+    out = await _update(claimed["id"], fields, "paid_out", by)
+    await _notify(claimed["provider_id"], "You've been paid 🎉",
+                  f"${share / 100:,.2f} for \"{claimed['listing_title']}\" is on its way to your payout account.", claimed["id"])
+    return out
+
+
+async def refund_funds(b: dict, cents: Optional[int] = None, by: str = "system") -> int:
+    """Refund the customer (full when cents is None). Returns refunded cents."""
+    total = _total(b)
+    amount = total if cents is None else max(0, min(int(cents), total))
+    if amount == 0:
+        return 0
+    fields: dict = {"refunded_cents": amount, "refunded_at": now()}
+    pi = b.get("stripe_payment_intent_id")
+    if pi and STRIPE_CONFIGURED:
+        try:
+            refund = await run_in_threadpool(lambda: stripe.Refund.create(
+                payment_intent=pi, amount=amount, metadata={"booking_id": b["id"]},
+                idempotency_key=f"refund:{b['id']}:{amount}",
+            ))
+            fields["stripe_refund_id"] = refund.id
+        except stripe.error.StripeError as e:
+            raise HTTPException(502, f"Refund failed: {e.user_message or str(e)}")
+    fields["payment_status"] = "refunded" if amount >= total else "partially_refunded"
+    await _update(b["id"], fields, "refunded", by, amount_cents=amount)
+    return amount
+
+
+async def release_due() -> int:
+    """Auto-release held money: 3 days after provider completion, or 7 days after the scheduled time."""
+    t = now()
+    rows = await db.bookings.find({
+        "payout_status": "held", "payment_status": "paid", "dispute_open": {"$ne": True},
+        "status": {"$nin": ["cancelled", "declined"]},
+        "$or": [{"release_at": {"$lte": t}}, {"auto_release_at": {"$lte": t}}],
+    }, {"_id": 0}).to_list(200)
+    for b in rows:
+        await release_funds(b, "system", "auto")
+    return len(rows)
+
+
+async def release_loop() -> None:
+    while True:
+        try:
+            n = await release_due()
+            if n:
+                logger.info(f"auto-released {n} bookings")
+        except Exception as e:
+            logger.warning(f"release loop error: {e}")
+        await asyncio.sleep(600)
+
+
+# ---------------------------------------------------------------- slots
+def _slots_for_day(av: dict, day: datetime) -> list[str]:
+    if day.weekday() not in (av.get("days") or []):
+        return []
+    try:
+        sh, sm = map(int, av.get("start", "09:00").split(":"))
+        eh, em = map(int, av.get("end", "17:00").split(":"))
+    except ValueError:
+        return []
+    step = max(15, min(int(av.get("slot_minutes") or 60), 480))
+    cur = day.replace(hour=sh, minute=sm)
+    end = day.replace(hour=eh, minute=em)
+    out = []
+    while cur + timedelta(minutes=step) <= end:
+        out.append(cur.strftime("%Y-%m-%dT%H:%M"))
+        cur += timedelta(minutes=step)
+    return out
+
+
+@router.get("/listings/{listing_id}/slots")
+async def listing_slots(listing_id: str, days: int = 14):
+    listing = await db.listings.find_one({"id": listing_id, "status": "active"})
+    if not listing:
+        raise HTTPException(404, "Listing not found")
+    av = listing.get("weekly_availability")
+    taken_rows = await db.bookings.find({"listing_id": listing_id, "status": {"$in": list(OPEN_STATES)}},
+                                        {"_id": 0, "scheduled_at": 1, "start_date": 1, "end_date": 1}).to_list(1000)
+    if listing.get("listing_type") == "rental":
+        return {"mode": "rental", "booked_ranges": [{"start": r["start_date"], "end": r["end_date"]} for r in taken_rows if r.get("start_date")]}
+    if not av or not av.get("days"):
+        return {"mode": "open", "days": []}
+    taken = {r["scheduled_at"] for r in taken_rows if r.get("scheduled_at")}
+    today = now().replace(hour=0, minute=0, second=0, microsecond=0)
+    cutoff = now().strftime("%Y-%m-%dT%H:%M")
+    out = []
+    for i in range(max(1, min(days, 30))):
+        d = today + timedelta(days=i)
+        slots = [{"at": s, "available": s not in taken and s > cutoff} for s in _slots_for_day(av, d)]
+        if slots:
+            out.append({"date": d.strftime("%Y-%m-%d"), "slots": slots})
+    return {"mode": "slots", "slot_minutes": av.get("slot_minutes", 60), "days": out}
+
+
+# ---------------------------------------------------------------- lifecycle
 @router.post("/bookings")
 async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)):
     listing = await db.listings.find_one({"id": body.listing_id, "status": "active"})
@@ -32,23 +238,47 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
         raise HTTPException(404, "Listing not found")
     if listing["provider_id"] == user["id"]:
         raise HTTPException(400, "Cannot book your own listing")
+    if await is_blocked_between(user["id"], listing["provider_id"]):
+        raise HTTPException(403, "You can't book this listing")
+    provider = await db.users.find_one({"id": listing["provider_id"]}) or {}
     amount = int(listing["price_cents"])
+    if is_limited(provider) and amount > NEW_MAX_BOOKING_CENTS:
+        raise HTTPException(403, "This provider is new to uRezource and can take bookings up to $150 for now.")
+
+    extra: dict = {}
+    if listing.get("listing_type") == "rental":
+        if not body.start_date or not body.end_date or body.end_date < body.start_date:
+            raise HTTPException(400, "Pick a start and end date for this rental")
+        clash = await db.bookings.find_one({"listing_id": listing["id"], "status": {"$in": list(OPEN_STATES)},
+                                            "start_date": {"$lte": body.end_date}, "end_date": {"$gte": body.start_date}})
+        if clash:
+            raise HTTPException(409, "Those dates are already booked")
+        extra = {"start_date": body.start_date, "end_date": body.end_date}
+    elif listing.get("weekly_availability", {}).get("days"):
+        slot = (body.scheduled_at or "")[:16]
+        d = _parse_slot(slot)
+        if not d or slot not in _slots_for_day(listing["weekly_availability"], d.replace(hour=0, minute=0)) or slot <= now().strftime("%Y-%m-%dT%H:%M"):
+            raise HTTPException(400, "Pick an open time slot")
+        if await db.bookings.find_one({"listing_id": listing["id"], "scheduled_at": slot, "status": {"$in": list(OPEN_STATES)}}):
+            raise HTTPException(409, "That slot was just booked — pick another")
+        extra = {"scheduled_at": slot}
+    else:
+        extra = {"scheduled_at": body.scheduled_at}
+
     fee = (amount * PLATFORM_FEE_BPS) // 10000
     bid = make_id()
     doc = {
         "id": bid, "listing_id": body.listing_id, "listing_title": listing["title"],
+        "listing_type": listing.get("listing_type"), "institution_id": listing.get("institution_id"),
         "customer_id": user["id"], "customer_name": user["display_name"],
         "provider_id": listing["provider_id"], "provider_name": listing["provider_name"],
-        "amount_cents": amount, "platform_fee_cents": fee, "currency": listing["currency"],
-        "status": "pending", "payment_status": "unpaid",
-        "scheduled_at": body.scheduled_at, "notes": body.notes or "", "created_at": now(),
+        "amount_cents": amount, "platform_fee_cents": fee, "tip_cents": 0, "currency": listing["currency"],
+        "status": "pending", "payment_status": "unpaid", "payout_status": "none",
+        "notes": body.notes or "", "created_at": now(), **extra,
+        "timeline": [{"step": "requested", "at": now(), "by": user["id"]}],
     }
     await db.bookings.insert_one(doc)
-    await create_notification(
-        user_id=listing["provider_id"], kind="booking", title="New booking request",
-        body=f"{user['display_name']} wants to book \"{listing['title']}\"",
-        link=f"/(app)/booking/{bid}", meta={"booking_id": bid, "listing_id": body.listing_id},
-    )
+    await _notify(listing["provider_id"], "New booking request", f"{user['display_name']} wants to book \"{listing['title']}\"", bid)
     return strip_id(doc)
 
 
@@ -60,72 +290,181 @@ async def list_bookings(role: str = "customer", user: dict = Depends(get_current
 
 @router.get("/bookings/{booking_id}")
 async def get_booking(booking_id: str, user: dict = Depends(get_current_user)):
-    return strip_id(await _booking_for(booking_id, user))
+    b = strip_id(await _booking_for(booking_id, user))
+    dl = as_utc(b["release_at"]) if b.get("release_at") else None
+    b["can_dispute"] = (user["id"] == b["customer_id"] and b.get("payment_status") == "paid"
+                        and b.get("payout_status") == "held" and not b.get("dispute_open")
+                        and b["status"] in ("confirmed", "in_progress", "completed") and (dl is None or dl > now()))
+    b["hold_days"] = HOLD_DAYS
+    return b
 
 
-@router.post("/bookings/{booking_id}/pay")
-async def mock_pay_booking(booking_id: str, user: dict = Depends(get_current_user)):
-    """Demo payment path — only available while real Stripe keys are NOT configured."""
-    if STRIPE_CONFIGURED:
-        raise HTTPException(410, "Demo payments are disabled. Use checkout.")
-    booking = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"]})
-    if not booking:
-        raise HTTPException(404)
-    if booking["status"] == "cancelled":
-        raise HTTPException(409, "Booking was cancelled")
-    await db.bookings.update_one({"id": booking_id}, {"$set": {"payment_status": "paid", "status": "confirmed", "paid_at": now()}})
-    await create_notification(
-        user_id=booking["provider_id"], kind="booking", title="Booking confirmed",
-        body=f"{booking['customer_name']} paid for \"{booking['listing_title']}\"",
-        link=f"/(app)/booking/{booking_id}", meta={"booking_id": booking_id},
-    )
-    return await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+@router.post("/bookings/{booking_id}/accept")
+async def accept_booking(booking_id: str, user: dict = Depends(get_current_user)):
+    b = await _booking_for(booking_id, user)
+    if user["id"] != b["provider_id"]:
+        raise HTTPException(403, "Only the provider can accept")
+    if b["status"] != "pending" and not (b["status"] == "confirmed" and not b.get("accepted_at")):
+        raise HTTPException(409, "This booking can't be accepted now")
+    new_status = "accepted" if b["status"] == "pending" else b["status"]
+    out = await _update(booking_id, {"status": new_status, "accepted_at": now()}, "accepted", user["id"])
+    await _notify(b["customer_id"], "Booking accepted ✅", f"{user['display_name']} accepted \"{b['listing_title']}\".", booking_id)
+    return out
+
+
+@router.post("/bookings/{booking_id}/decline")
+async def decline_booking(booking_id: str, user: dict = Depends(get_current_user)):
+    b = await _booking_for(booking_id, user)
+    if user["id"] != b["provider_id"]:
+        raise HTTPException(403, "Only the provider can decline")
+    if b["status"] not in ("pending", "accepted", "confirmed") or b.get("payout_status") == "paid_out":
+        raise HTTPException(409, "This booking can't be declined now")
+    if b.get("payment_status") == "paid":
+        await refund_funds(b, None, user["id"])
+        await db.bookings.update_one({"id": booking_id}, {"$set": {"payout_status": "refunded"}})
+    out = await _update(booking_id, {"status": "declined", "declined_at": now()}, "declined", user["id"])
+    await _notify(b["customer_id"], "Booking declined",
+                  f"\"{b['listing_title']}\" was declined." + (" You've been fully refunded." if b.get("payment_status") == "paid" else ""), booking_id)
+    return out
+
+
+@router.post("/bookings/{booking_id}/progress")
+async def booking_progress(booking_id: str, body: ProgressIn, user: dict = Depends(get_current_user)):
+    b = await _booking_for(booking_id, user)
+    if user["id"] != b["provider_id"]:
+        raise HTTPException(403, "Only the provider can update progress")
+    if b["status"] not in ("confirmed", "in_progress"):
+        raise HTTPException(409, "Progress can be updated once the booking is paid")
+    if any(s["step"] == body.step for s in b.get("timeline", [])):
+        return strip_id(b)
+    out = await _update(booking_id, {"status": "in_progress", "progress": body.step}, body.step, user["id"])
+    label = {"on_my_way": "is on the way", "started": "started your booking", "picked_up": "marked the rental as picked up"}[body.step]
+    await _notify(b["customer_id"], "Booking update", f"{user['display_name']} {label} — \"{b['listing_title']}\".", booking_id)
+    return out
 
 
 @router.post("/bookings/{booking_id}/complete")
 async def complete_booking(booking_id: str, user: dict = Depends(get_current_user)):
-    booking = await _booking_for(booking_id, user)
-    if booking["status"] != "confirmed":
-        raise HTTPException(409, "Only confirmed bookings can be completed")
-    await db.bookings.update_one({"id": booking_id}, {"$set": {"status": "completed", "completed_at": now()}})
-    other = booking["customer_id"] if user["id"] == booking["provider_id"] else booking["provider_id"]
-    await create_notification(
-        user_id=other, kind="booking", title="Booking completed",
-        body=f"\"{booking['listing_title']}\" was marked complete." + (" Leave a review!" if other == booking["customer_id"] else ""),
-        link=f"/(app)/booking/{booking_id}", meta={"booking_id": booking_id},
-    )
-    return await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    b = await _booking_for(booking_id, user)
+    is_provider = user["id"] == b["provider_id"]
+    if b.get("dispute_open"):
+        raise HTTPException(409, "A dispute is open on this booking")
+    if is_provider:
+        if b["status"] not in ("confirmed", "in_progress"):
+            raise HTTPException(409, "Only paid bookings can be completed")
+        release_at = now() + timedelta(days=HOLD_DAYS)
+        out = await _update(booking_id, {"status": "completed", "completed_at": now(), "release_at": release_at}, "completed", user["id"])
+        await _notify(b["customer_id"], "Booking marked complete",
+                      f"\"{b['listing_title']}\" is complete. Confirm, or report a problem within {HOLD_DAYS} days — then payment is released.", booking_id)
+        return out
+    # customer confirms → release now
+    if b["status"] not in ("confirmed", "in_progress", "completed") or b.get("payment_status") != "paid":
+        raise HTTPException(409, "This booking can't be confirmed now")
+    fields = {"status": "completed", "customer_confirmed_at": now()}
+    if not b.get("completed_at"):
+        fields["completed_at"] = now()
+    out = await _update(booking_id, fields, "confirmed_by_customer", user["id"])
+    out = await release_funds(out, user["id"])
+    await _notify(b["provider_id"], "Booking confirmed by customer",
+                  f"{user['display_name']} confirmed \"{b['listing_title']}\" — payment released.", booking_id)
+    return out
 
 
 @router.post("/bookings/{booking_id}/cancel")
 async def cancel_booking(booking_id: str, user: dict = Depends(get_current_user)):
-    """Cancel an open booking. Paid bookings are refunded (Stripe refund incl. fee + transfer reversal)."""
-    booking = await _booking_for(booking_id, user)
-    if booking["status"] not in OPEN_STATES:
-        raise HTTPException(409, f"Cannot cancel a {booking['status']} booking")
-    updates = {"status": "cancelled", "cancelled_at": now(), "cancelled_by": user["id"]}
-    if booking["payment_status"] == "paid":
-        pi = booking.get("stripe_payment_intent_id")
-        if pi and STRIPE_CONFIGURED:
-            try:
-                refund = await run_in_threadpool(lambda: stripe.Refund.create(
-                    payment_intent=pi, refund_application_fee=True, reverse_transfer=True,
-                    metadata={"booking_id": booking_id},
-                ))
-                updates["stripe_refund_id"] = refund.id
-            except stripe.error.StripeError as e:
-                raise HTTPException(502, f"Refund failed: {e.user_message or str(e)}")
-        updates["payment_status"] = "refunded"
-        updates["refunded_at"] = now()
-    await db.bookings.update_one({"id": booking_id}, {"$set": updates})
-    other = booking["customer_id"] if user["id"] == booking["provider_id"] else booking["provider_id"]
-    refunded = updates.get("payment_status") == "refunded"
-    await create_notification(
-        user_id=other, kind="booking", title="Booking cancelled",
-        body=f"{user['display_name']} cancelled \"{booking['listing_title']}\"." + (" Payment has been refunded." if refunded else ""),
-        link=f"/(app)/booking/{booking_id}", meta={"booking_id": booking_id},
-    )
-    return await db.bookings.find_one({"id": booking_id}, {"_id": 0})
+    """Cancel before money is released → full refund (incl. fee and tip)."""
+    b = await _booking_for(booking_id, user)
+    if b["status"] not in OPEN_STATES or b.get("payout_status") in ("paid_out", "releasing"):
+        raise HTTPException(409, f"Cannot cancel a {b['status']} booking")
+    if b.get("dispute_open"):
+        raise HTTPException(409, "A dispute is open — an admin will resolve it")
+    refunded = False
+    if b["payment_status"] == "paid":
+        await refund_funds(b, None, user["id"])
+        await db.bookings.update_one({"id": booking_id}, {"$set": {"payout_status": "refunded"}})
+        refunded = True
+    out = await _update(booking_id, {"status": "cancelled", "cancelled_at": now(), "cancelled_by": user["id"]}, "cancelled", user["id"])
+    other = b["customer_id"] if user["id"] == b["provider_id"] else b["provider_id"]
+    await _notify(other, "Booking cancelled",
+                  f"{user['display_name']} cancelled \"{b['listing_title']}\"." + (" Payment has been fully refunded." if refunded else ""), booking_id)
+    return out
+
+
+@router.post("/bookings/{booking_id}/dispute")
+async def open_dispute(booking_id: str, body: DisputeIn, user: dict = Depends(get_current_user)):
+    b = await get_booking(booking_id, user)
+    if not b["can_dispute"]:
+        raise HTTPException(409, "This booking can't be disputed now")
+    if body.reason not in DISPUTE_REASONS:
+        raise HTTPException(400, "Pick a reason")
+    d = {"id": make_id(), "booking_id": booking_id, "listing_title": b["listing_title"],
+         "customer_id": b["customer_id"], "customer_name": b["customer_name"],
+         "provider_id": b["provider_id"], "provider_name": b["provider_name"],
+         "amount_cents": _total(b), "reason": body.reason, "note": body.note or "", "photos": body.photos[:5],
+         "status": "open", "created_at": now()}
+    await db.disputes.insert_one(d)
+    out = await _update(booking_id, {"dispute_open": True, "dispute_id": d["id"], "payout_status": "disputed"},
+                        "disputed", user["id"], reason=body.reason)
+    await _notify(b["provider_id"], "A problem was reported",
+                  f"{user['display_name']} reported a problem with \"{b['listing_title']}\". Payment is on hold while we review.", booking_id)
+    return out
+
+
+# ---------------------------------------------------------------- payment (demo + Stripe)
+@router.post("/bookings/{booking_id}/pay")
+async def mock_pay_booking(booking_id: str, body: PayIn = PayIn(), user: dict = Depends(get_current_user)):
+    """Demo payment path — only available while real Stripe keys are NOT configured."""
+    if STRIPE_CONFIGURED:
+        raise HTTPException(410, "Demo payments are disabled. Use checkout.")
+    b = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"]})
+    if not b:
+        raise HTTPException(404)
+    if b["status"] not in ("pending", "accepted") or b["payment_status"] != "unpaid":
+        raise HTTPException(409, "This booking can't be paid now")
+    tip = _clean_tip(body.tip_cents)
+    return await _mark_paid(booking_id, user["id"], {"tip_cents": tip})
+
+
+@router.post("/bookings/{booking_id}/tip")
+async def add_tip(booking_id: str, body: TipIn, user: dict = Depends(get_current_user)):
+    b = await _booking_for(booking_id, user)
+    if user["id"] != b["customer_id"]:
+        raise HTTPException(403)
+    if b.get("payment_status") != "paid" or b["status"] in ("cancelled", "declined"):
+        raise HTTPException(409, "Tips can be added to paid bookings")
+    tip = _clean_tip(body.tip_cents)
+    if tip == 0:
+        raise HTTPException(400, "Choose a tip amount")
+    if STRIPE_CONFIGURED:
+        session = await run_in_threadpool(lambda: stripe.checkout.Session.create(
+            mode="payment",
+            line_items=[{"price_data": {"currency": b.get("currency", "cad"), "product_data": {"name": f"Tip — {b['listing_title']}"},
+                                        "unit_amount": tip}, "quantity": 1}],
+            success_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?tipped=1",
+            cancel_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}",
+            metadata={"booking_id": booking_id, "kind": "tip", "tip_cents": str(tip)},
+            payment_intent_data={"transfer_group": f"BOOKING_{booking_id}", "metadata": {"booking_id": booking_id, "kind": "tip"}},
+        ))
+        return {"url": session.url, "session_id": session.id}
+    return await _apply_tip(b, tip, None, user["id"])
+
+
+async def _apply_tip(b: dict, tip: int, charge_id: Optional[str], by: str) -> dict:
+    """Tip after payment: if money is still held it's released with the booking; if already paid out, send now."""
+    if b.get("payout_status") == "paid_out":
+        if STRIPE_CONFIGURED and charge_id:
+            provider = await db.users.find_one({"id": b["provider_id"]})
+            await run_in_threadpool(lambda: stripe.Transfer.create(
+                amount=tip, currency=b.get("currency", "cad"), destination=provider["stripe_account_id"],
+                transfer_group=f"BOOKING_{b['id']}", source_transaction=charge_id,
+                idempotency_key=f"tip-transfer:{b['id']}:{charge_id}",
+            ))
+        await db.bookings.update_one({"id": b["id"]}, {"$inc": {"tip_cents": tip, "payout_cents": tip}})
+    else:
+        await db.bookings.update_one({"id": b["id"]}, {"$inc": {"tip_cents": tip}})
+    out = await _update(b["id"], {}, "tip", by, amount_cents=tip)
+    await _notify(b["provider_id"], "You got a tip! 💚", f"{b['customer_name']} tipped ${tip / 100:,.2f} on \"{b['listing_title']}\".", b["id"])
+    return out
 
 
 # ---------------------------------------------------------------- Stripe Connect
@@ -203,15 +542,16 @@ async def connect_status(user: dict = Depends(get_current_user)):
 
 
 @router.post("/bookings/{booking_id}/checkout")
-async def create_stripe_checkout(booking_id: str, user: dict = Depends(get_current_user)):
+async def create_stripe_checkout(booking_id: str, body: PayIn = PayIn(), user: dict = Depends(get_current_user)):
+    """Separate charge on the platform (money held); provider is paid later via Transfer on release."""
     _require_stripe()
     booking = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"]})
     if not booking:
         raise HTTPException(404, "Booking not found")
     if booking["payment_status"] == "paid":
         raise HTTPException(409, "Already paid")
-    if booking["status"] == "cancelled":
-        raise HTTPException(409, "Booking was cancelled")
+    if booking["status"] not in ("pending", "accepted"):
+        raise HTTPException(409, "This booking can't be paid now")
     provider = await db.users.find_one({"id": booking["provider_id"]})
     account_id = provider.get("stripe_account_id") if provider else None
     if not account_id:
@@ -220,23 +560,17 @@ async def create_stripe_checkout(booking_id: str, user: dict = Depends(get_curre
     if not account.charges_enabled:
         raise HTTPException(409, "Provider onboarding is incomplete")
 
-    amount, fee = int(booking["amount_cents"]), int(booking["platform_fee_cents"])
-    if booking.get("stripe_checkout_session_id"):
-        try:
-            old = await run_in_threadpool(lambda: stripe.checkout.Session.retrieve(booking["stripe_checkout_session_id"]))
-            if old.status == "open":
-                return {"url": old.url, "session_id": old.id}
-        except Exception:
-            pass
+    tip = _clean_tip(body.tip_cents)
+    amount, fee, cur = int(booking["amount_cents"]), int(booking["platform_fee_cents"]), booking.get("currency", "cad")
+    items = [{"price_data": {"currency": cur, "product_data": {"name": booking["listing_title"]}, "unit_amount": amount + fee}, "quantity": 1}]
+    if tip:
+        items.append({"price_data": {"currency": cur, "product_data": {"name": "Tip (100% to provider)"}, "unit_amount": tip}, "quantity": 1})
     session = await run_in_threadpool(lambda: stripe.checkout.Session.create(
-        mode="payment",
-        line_items=[{"price_data": {"currency": booking.get("currency", "cad"),
-                                    "product_data": {"name": booking["listing_title"]},
-                                    "unit_amount": amount + fee}, "quantity": 1}],
+        mode="payment", line_items=items,
         success_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?paid=1",
         cancel_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?cancelled=1",
-        metadata={"booking_id": booking_id},
-        payment_intent_data={"application_fee_amount": fee, "transfer_data": {"destination": account_id}},
+        metadata={"booking_id": booking_id, "kind": "booking", "tip_cents": str(tip)},
+        payment_intent_data={"transfer_group": f"BOOKING_{booking_id}", "metadata": {"booking_id": booking_id}},
     ))
     await db.bookings.update_one({"id": booking_id}, {"$set": {"stripe_checkout_session_id": session.id}})
     return {"url": session.url, "session_id": session.id}
@@ -247,7 +581,6 @@ async def stripe_webhook(request: Request):
     payload = await request.body()
     sig = request.headers.get("stripe-signature")
     if not STRIPE_WEBHOOK_SECRET or STRIPE_WEBHOOK_SECRET == "whsec_placeholder":
-        # Never trust unsigned payment events. Configure STRIPE_WEBHOOK_SECRET from the Stripe dashboard.
         logger.warning("stripe webhook received but STRIPE_WEBHOOK_SECRET is not configured — rejected")
         raise HTTPException(503, "Webhook signing secret not configured")
     try:
@@ -263,20 +596,28 @@ async def stripe_webhook(request: Request):
 
     et = event.get("type")
     obj = event.get("data", {}).get("object", {})
-    if et == "checkout.session.completed" and obj.get("payment_status") == "paid":
-        bid = obj.get("metadata", {}).get("booking_id")
-        if bid:
-            await db.bookings.update_one({"id": bid}, {"$set": {
-                "payment_status": "paid", "status": "confirmed", "paid_at": now(),
-                "stripe_payment_intent_id": obj.get("payment_intent"),
-            }})
-            b = await db.bookings.find_one({"id": bid})
-            if b:
-                await create_notification(
-                    user_id=b["provider_id"], kind="booking", title="Booking confirmed",
-                    body=f"{b['customer_name']} paid for \"{b['listing_title']}\"",
-                    link=f"/(app)/booking/{bid}", meta={"booking_id": bid},
-                )
+    if et in ("checkout.session.completed", "checkout.session.async_payment_succeeded") and obj.get("payment_status") == "paid":
+        meta = obj.get("metadata", {}) or {}
+        bid = meta.get("booking_id")
+        b = await db.bookings.find_one({"id": bid}) if bid else None
+        if b:
+            pi_id = obj.get("payment_intent")
+            charge_id = None
+            try:
+                pi = await run_in_threadpool(lambda: stripe.PaymentIntent.retrieve(pi_id))
+                charge_id = pi.latest_charge
+            except Exception as e:
+                logger.warning(f"PI retrieve failed: {e}")
+            tip = int(meta.get("tip_cents") or 0)
+            if meta.get("kind") == "tip":
+                await _apply_tip(b, tip, charge_id, b["customer_id"])
+            elif b["payment_status"] != "paid":
+                await _mark_paid(bid, b["customer_id"], {"tip_cents": tip, "stripe_payment_intent_id": pi_id, "stripe_charge_id": charge_id})
+    elif et == "charge.dispute.created":
+        b = await db.bookings.find_one({"stripe_charge_id": obj.get("charge")})
+        if b:
+            await _update(b["id"], {"dispute_open": True, "card_dispute": True,
+                                    "payout_status": "disputed" if b.get("payout_status") == "held" else b.get("payout_status")}, "card_dispute")
     elif et == "account.updated":
         await db.users.update_one({"stripe_account_id": obj.get("id")}, {"$set": {
             "stripe_details_submitted": bool(obj.get("details_submitted")),
