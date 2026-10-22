@@ -116,6 +116,8 @@ def email_shell(inner_html: str) -> str:
     """Shared branded wrapper for all transactional templates (server-side only)."""
     base = PUBLIC_APP_URL.rstrip("/")
     name = escape(EMAIL_FROM_NAME)
+    # Brand rule: only the "uR" in uRezource is green
+    wordmark = (f'<span style="color:#22C55E">{name[:2]}</span>{name[2:]}' if name.startswith("uR") else name)
     if base.startswith("https://"):
         brand = (f'<img src="{escape(base, quote=True)}/api/brand/logo.png" width="72" height="72" alt="{name}" '
                  f'style="display:block;margin:0 auto 8px auto;border-radius:16px;border:0">')
@@ -128,7 +130,7 @@ def email_shell(inner_html: str) -> str:
         f'style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;'
         f'font-family:Arial,sans-serif">'
         f'<tr><td style="background:#000000;padding:24px;text-align:center">{brand}'
-        f'<div style="color:#22C55E;font-size:20px;font-weight:800;letter-spacing:0.5px">{name}</div>'
+        f'<div style="color:#F5F3EE;font-size:20px;font-weight:800;letter-spacing:0.5px">{wordmark}</div>'
         f'</td></tr>'
         f'<tr><td style="padding:24px;color:#111111">{inner_html}'
         f'<p style="font-size:12px;color:#888;margin-top:24px">Sent by {name}. '

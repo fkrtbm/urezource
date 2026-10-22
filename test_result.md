@@ -138,3 +138,7 @@ FRONTEND: login has Forgot password link + Google/Apple SocialButtons (Apple iOS
 ## Iteration 8 (main agent) — Trust, Safety & Booking Upgrade + light/dark theme + receipts/alert prefs
 BACKEND: routes/bookings.py rewritten (hold→release, timeline, accept/decline/progress/complete/cancel/dispute/tip, slots, separate charges+transfers on Stripe, demo mode when Stripe not configured). New trust.py, routes/safety.py (POST /reports, /blocks CRUD, GET /blocks/status/{id}, GET /meetup-spots). Admin: /admin/disputes (+resolve), /admin/reports?status, POST /admin/reports/{id}/resolve {action}, /admin/flagged-users, /admin/users/{id}/unsuspend, /admin/meetup-spots CRUD. Messages: offapp_warning; blocked → 403. Listings: new-account limits, verified-first sort, off-app payment → held; weekly_availability. Suspended users get 403. Reviews now set booking.reviewed=True (status stays completed).
 FRONTEND: theme system (light/dark/system) via themed(); src/Sheet.tsx, src/safety.tsx (ReportSheet, SafetyTipsSheet), src/booking-ui.tsx (SlotPicker, RentalDatePicker, TipPicker, ProtectionBadge, Timeline, DisputeSheet, MeetupSpotsSheet, AvailabilityEditor), src/AdminSafety.tsx; listing/booking/conversation/user/guide/admin/create-listing/settings updated.
+
+## Iteration 12 (main agent)
+- Wordmark: only "uR" green. Earnings: GET /api/earnings + (app)/earnings.tsx.
+- Real Stripe test key active; Connect via Accounts v2; sync-payment endpoint; demo pay disabled.

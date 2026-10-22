@@ -56,7 +56,7 @@ export function Chip({
 export function Wordmark({ size = 28, color = theme.colors.onSurface }: { size?: number; color?: string }) {
   return (
     <Text style={{ fontSize: size, fontWeight: "800", color, letterSpacing: -0.5 }}>
-      u<Text style={{ color: theme.colors.brandPrimary }}>Re</Text>zource
+      <Text style={{ color: theme.colors.brandPrimary }}>uR</Text>ezource
     </Text>
   );
 }

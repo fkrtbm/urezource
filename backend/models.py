@@ -70,6 +70,13 @@ class WeeklyAvailability(BaseModel):
     slot_minutes: int = Field(default=60, ge=15, le=480)
 
 
+class PackageIn(BaseModel):
+    tier: Literal["basic", "standard", "premium"]
+    name: str = Field(min_length=1, max_length=40)
+    price_cents: int = Field(ge=0, le=1_000_000)
+    description: str = Field(default="", max_length=300)
+
+
 class ListingIn(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     description: str = Field(min_length=1, max_length=4000)
@@ -82,6 +89,8 @@ class ListingIn(BaseModel):
     availability: Optional[str] = None
     cancellation_policy: Optional[str] = "flexible"
     weekly_availability: Optional[WeeklyAvailability] = None
+    packages: List[PackageIn] = Field(default_factory=list, max_length=3)
+    questions: List[str] = Field(default_factory=list, max_length=5)
 
 
 class ListingUpdateIn(BaseModel):
@@ -96,6 +105,8 @@ class ListingUpdateIn(BaseModel):
     cancellation_policy: Optional[str] = None
     status: Optional[Literal["active", "paused"]] = None
     weekly_availability: Optional[WeeklyAvailability] = None
+    packages: Optional[List[PackageIn]] = Field(default=None, max_length=3)
+    questions: Optional[List[str]] = Field(default=None, max_length=5)
 
 
 class BookingIn(BaseModel):
@@ -105,6 +116,8 @@ class BookingIn(BaseModel):
     end_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     notes: Optional[str] = Field(default=None, max_length=1000)
     offer_id: Optional[str] = Field(default=None, max_length=80)
+    package_tier: Optional[Literal["basic", "standard", "premium"]] = None
+    answers: List[str] = Field(default_factory=list, max_length=5)
 
 
 class PayIn(BaseModel):

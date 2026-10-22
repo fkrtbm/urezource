@@ -57,7 +57,34 @@ async def get_listing(listing_id: str):
     doc = await db.listings.find_one({"id": listing_id, "status": {"$ne": "deleted"}}, {"_id": 0})
     if not doc:
         raise HTTPException(404, "Listing not found")
+    p = await db.users.find_one({"id": doc["provider_id"]}, {"_id": 0, "reply_minutes": 1, "reply_count": 1})
+    doc["provider_reply_minutes"] = p.get("reply_minutes") if p and (p.get("reply_count") or 0) >= 3 else None
     return doc
+
+
+@router.get("/listings/{listing_id}/similar")
+async def similar_listings(listing_id: str, limit: int = 8, viewer: Optional[dict] = Depends(get_optional_user)):
+    """Alternatives: same category first, then same type; same school and verified providers rank higher."""
+    base = await db.listings.find_one({"id": listing_id})
+    if not base:
+        raise HTTPException(404, "Listing not found")
+    hidden = list(await blocked_ids(viewer["id"])) if viewer else []
+    q = {"status": "active", "id": {"$ne": listing_id}, "provider_id": {"$nin": hidden + [base["provider_id"]]},
+         "$or": [{"category_slug": base.get("category_slug")}, {"listing_type": base.get("listing_type")}]}
+    rows = await db.listings.find(q, {"_id": 0}).limit(200).to_list(200)
+    words = {w for w in (base.get("title", "") + " " + " ".join(base.get("tags") or [])).lower().split() if len(w) > 3}
+
+    def score(l: dict) -> float:
+        s = 0.0
+        s += 4 if l.get("category_slug") == base.get("category_slug") else 0
+        s += 1 if l.get("listing_type") == base.get("listing_type") else 0
+        s += 2 if base.get("institution_id") and l.get("institution_id") == base.get("institution_id") else 0
+        s += 1 if l.get("provider_verified") else 0
+        s += min(len(words & set(l.get("title", "").lower().split())), 3)
+        s += float(l.get("rating_avg") or 0) / 5
+        return s
+    rows.sort(key=score, reverse=True)
+    return rows[:max(1, min(limit, 20))]
 
 
 @router.post("/listings")

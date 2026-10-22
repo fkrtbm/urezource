@@ -30,7 +30,13 @@ export default function BookingDetail() {
   const [spotsOpen, setSpotsOpen] = useState(false);
 
   const load = useCallback(async () => {
-    try { setB(await api(`/bookings/${id}`)); }
+    try {
+      let d = await api(`/bookings/${id}`);
+      if ((d.stripe_checkout_session_id && d.payment_status === "unpaid") || d.stripe_tip_session_ids?.length > (d.applied_tip_sessions?.length || 0)) {
+        d = await api(`/bookings/${id}/sync-payment`, { method: "POST" }).catch(() => d);
+      }
+      setB(d);
+    }
     catch { setB(null); }
     finally { setLoading(false); }
   }, [id]);
@@ -49,9 +55,10 @@ export default function BookingDetail() {
     try {
       const s = await post("checkout", { tip_cents: tip });
       await WebBrowser.openBrowserAsync(s.url);
+      await post("sync-payment");
     } catch (e: any) {
       const m = String(e.message);
-      if (!m.includes("not connected") && !m.includes("not configured")) throw e;
+      if (!m.includes("not configured")) throw e; // real Stripe errors surface; demo fallback only when Stripe is off
       await post("pay", { tip_cents: tip }); // demo mode
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
@@ -60,7 +67,7 @@ export default function BookingDetail() {
 
   const sendTip = () => run("tip", async () => {
     const r = await post("tip", { tip_cents: tip });
-    if (r?.url) await WebBrowser.openBrowserAsync(r.url);
+    if (r?.url) { await WebBrowser.openBrowserAsync(r.url); await post("sync-payment"); }
     setTipOpen(false);
   }, "Thanks for tipping!");
 
@@ -112,6 +119,18 @@ export default function BookingDetail() {
         {b.scheduled_at ? <Text style={styles.meta} testID="booking-when"><Ionicons name="time" size={13} /> {fmtSlot(b.scheduled_at)}</Text> : null}
         {b.start_date ? <Text style={styles.meta} testID="booking-when"><Ionicons name="calendar" size={13} /> {b.start_date} → {b.end_date}</Text> : null}
         {b.notes ? <Text style={styles.meta}>Notes: {b.notes}</Text> : null}
+        {b.package ? <Text style={styles.meta} testID="booking-package"><Ionicons name="pricetags" size={13} /> {b.package.tier[0].toUpperCase() + b.package.tier.slice(1)} package · {b.package.name}</Text> : null}
+        {b.answers?.length ? (
+          <Card>
+            <Text style={styles.section}>Booking questions</Text>
+            {b.answers.map((a: any, i: number) => (
+              <View key={i} style={{ marginTop: theme.spacing.sm }} testID={`booking-answer-${i}`}>
+                <Text style={[styles.rowText, { fontWeight: "700" }]}>{a.question}</Text>
+                <Text style={styles.meta}>{a.answer}</Text>
+              </View>
+            ))}
+          </Card>
+        ) : null}
 
         <ProtectionBadge b={b} />
 

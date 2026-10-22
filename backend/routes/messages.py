@@ -5,7 +5,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from core import db, now, make_id, strip_id, get_current_user
+from core import as_utc, db, now, make_id, strip_id, get_current_user
 from models import MessageIn
 from moderation import screen_message
 from services import create_notification
@@ -52,12 +52,27 @@ async def send_message(body: MessageIn, user: dict = Depends(get_current_user)):
     if signals:
         msg["offapp_warning"] = True
         msg["offapp_signals"] = signals
+    await _record_reply_time(conv["id"], user["id"], body.to_user_id)
     await db.messages.insert_one(msg)
     await create_notification(
         user_id=body.to_user_id, kind="message", title=f"New message from {user['display_name']}",
         body=text[:100], link=f"/(app)/conversation/{conv['id']}", meta={"conversation_id": conv["id"]},
     )
     return strip_id(msg)
+
+
+async def _record_reply_time(conv_id: str, sender_id: str, other_id: str) -> None:
+    """If the sender is answering the other person's latest message, log how long that took (median of last 30)."""
+    last = await db.messages.find_one({"conversation_id": conv_id}, {"_id": 0, "from_user_id": 1, "created_at": 1}, sort=[("created_at", -1)])
+    if not last or last["from_user_id"] != other_id:
+        return
+    minutes = max(0.0, (now() - as_utc(last["created_at"])).total_seconds() / 60)
+    u = await db.users.find_one_and_update(
+        {"id": sender_id}, {"$push": {"reply_samples": {"$each": [round(minutes, 1)], "$slice": -30}}},
+        projection={"reply_samples": 1}, return_document=True)
+    samples = sorted((u or {}).get("reply_samples") or [])
+    if samples:
+        await db.users.update_one({"id": sender_id}, {"$set": {"reply_minutes": samples[len(samples) // 2], "reply_count": len(samples)}})
 
 
 @router.get("/conversations")

@@ -12,6 +12,7 @@ import { promptForPushAfterAction } from "@/src/push";
 import { Avatar } from "@/src/Avatars";
 import { toast } from "@/src/toast";
 import { ReportSheet } from "@/src/safety";
+import { ReplyBadge } from "@/src/market-ui";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(0)}`;
 
@@ -64,6 +65,7 @@ export default function PublicProfile() {
               <Text style={styles.reportText}>Report or block</Text>
             </Pressable>
           ))}
+          <ReplyBadge minutes={p.stats.reply_minutes} />
         </View>
 
         <View style={styles.statsRow}>

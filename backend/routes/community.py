@@ -55,7 +55,8 @@ async def get_public_profile(user_id: str):
     return {
         **public_user(u), "listings": listings, "guides": guides, "reviews": reviews,
         "stats": {"rating_avg": round(agg[0]["avg"], 2) if agg else 0.0, "rating_count": agg[0]["n"] if agg else 0,
-                  "listings": len(listings), "guides": len(guides), "completed_bookings": completed},
+                  "listings": len(listings), "guides": len(guides), "completed_bookings": completed,
+                  "reply_minutes": u.get("reply_minutes") if (u.get("reply_count") or 0) >= 3 else None},
     }
 
 

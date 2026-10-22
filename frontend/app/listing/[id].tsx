@@ -17,6 +17,7 @@ import { Sheet } from "@/src/Sheet";
 import { ReportSheet, SafetyTipsSheet, safetyTipsSeen } from "@/src/safety";
 import { SlotPicker, RentalDatePicker, ProtectionBadge } from "@/src/booking-ui";
 import { OfferCard, MakeOfferSheet } from "@/src/offers";
+import { ReplyBadge, PackagePicker, QuestionsForm, SimilarListings } from "@/src/market-ui";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
 
@@ -39,6 +40,8 @@ export default function ListingDetail() {
   const [offers, setOffers] = useState<any[]>([]);
   const [offerOpen, setOfferOpen] = useState(false);
   const [bookOffer, setBookOffer] = useState<any>(null);
+  const [tier, setTier] = useState("");
+  const [answers, setAnswers] = useState<string[]>([]);
   const loadOffers = () => api(`/offers?role=buyer&listing_id=${id}`).then(setOffers).catch(() => {});
 
   useEffect(() => {
@@ -68,7 +71,10 @@ export default function ListingDetail() {
     if (listing.listing_type !== "rental" && listing.weekly_availability?.days?.length && !slot) return toast.error("Pick a time slot");
     setBooking(true);
     try {
-      const body: any = { listing_id: listing.id, notes, ...(bookOffer ? { offer_id: bookOffer.id } : {}) };
+      if (listing.packages?.length && !bookOffer && !tier) return toast.error("Pick a package");
+      const qs = (listing.questions || []).filter((q: string) => q.trim());
+      if (qs.some((_: string, i: number) => !(answers[i] || "").trim())) return toast.error("Please answer the provider's questions");
+      const body: any = { listing_id: listing.id, notes, answers, ...(bookOffer ? { offer_id: bookOffer.id } : tier ? { package_tier: tier } : {}) };
       if (listing.listing_type === "rental") { body.start_date = range.start; body.end_date = range.end; } else if (slot) body.scheduled_at = slot;
       const b = await api("/bookings", { method: "POST", body: JSON.stringify(body) });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -125,8 +131,11 @@ export default function ListingDetail() {
     </SafeAreaView>
   );
 
-  const fee = Math.round(listing.price_cents * 0.20);
-  const total = listing.price_cents + fee;
+  const pkg = (listing.packages || []).find((p: any) => p.tier === tier);
+  const basePrice = pkg ? pkg.price_cents : listing.price_cents;
+  const fee = Math.round(basePrice * 0.20);
+  const total = basePrice + fee;
+  const questions: string[] = (listing.questions || []).filter((q: string) => q.trim());
   const isOwner = uid === listing.provider_id;
 
   return (
@@ -178,6 +187,7 @@ export default function ListingDetail() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
           </Pressable>
+          <ReplyBadge minutes={listing.provider_reply_minutes} />
 
           <Text style={styles.section}>About</Text>
           <Text style={styles.body}>{listing.description}</Text>
@@ -185,10 +195,17 @@ export default function ListingDetail() {
           {listing.availability && <Text style={styles.meta}><Ionicons name="time" size={12} /> {listing.availability}</Text>}
           <Text style={styles.meta}>Cancellation: {listing.cancellation_policy}</Text>
 
-          {listing.price_cents > 0 && (
+          {listing.packages?.length > 0 && (
+            <>
+              <Text style={styles.section}>Packages</Text>
+              <PackagePicker packages={listing.packages} value={tier} onChange={setTier} />
+            </>
+          )}
+
+          {basePrice > 0 && (
             <View style={styles.summaryCard}>
               <Text style={styles.summaryTitle}>Price breakdown</Text>
-              <View style={styles.summaryRow}><Text style={styles.sumText}>Subtotal</Text><Text style={styles.sumText}>{money(listing.price_cents)}</Text></View>
+              <View style={styles.summaryRow}><Text style={styles.sumText}>{pkg ? `${pkg.name}` : "Subtotal"}</Text><Text style={styles.sumText}>{money(basePrice)}</Text></View>
               <View style={styles.summaryRow}><Text style={styles.sumText}>Platform fee (20%)</Text><Text style={styles.sumText}>{money(fee)}</Text></View>
               <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm }]}><Text style={[styles.sumText, { fontWeight: "700" }]}>Total</Text><Text style={{ fontWeight: "800", color: theme.colors.brandPrimary, fontSize: 16 }}>{money(total)}</Text></View>
             </View>
@@ -219,6 +236,8 @@ export default function ListingDetail() {
               </View>
             ))
           }
+
+          <SimilarListings listingId={listing.id} />
         </View>
       </ScrollView>
 
@@ -243,6 +262,11 @@ export default function ListingDetail() {
         ) : (
           <SlotPicker listingId={listing.id} value={slot} onChange={setSlot} />
         )}
+        {listing.packages?.length > 0 && !bookOffer && (
+          pkg ? <Text style={styles.offerText} testID="book-package">Package: {pkg.name} · {money(pkg.price_cents)}</Text>
+            : <PackagePicker packages={listing.packages} value={tier} onChange={setTier} />
+        )}
+        {questions.length > 0 && <QuestionsForm questions={questions} answers={answers} onChange={setAnswers} />}
         <TextInput style={styles.notes} placeholder="Note for the provider (optional)" placeholderTextColor={theme.colors.muted}
           value={notes} onChangeText={setNotes} maxLength={1000} multiline testID="book-notes" />
         {bookOffer ? <Text style={styles.offerText} testID="book-offer-price">Your accepted offer: {money(bookOffer.accepted_cents)}</Text> : null}

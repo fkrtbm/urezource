@@ -80,3 +80,12 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Saved searches: /saved-searches CRUD, fan-out notification kind saved_search (in-app + push) on new active listing or admin approval. Explore bell button, (app)/saved-searches.tsx
 - uR logo (BrandLogo) on welcome/login/signup; full-screen YouTube-style splash zoom (src/AnimatedSplash.tsx)
 - Payments: user chose Stripe (not Square) but skipped key entry → still demo mode. When key added: also create webhook endpoint + STRIPE_WEBHOOK_SECRET
+
+## Phase 2 (cont.) — built & tested (iter11)
+- Similar listings: GET /listings/{id}/similar (other providers, same category/type, same school + verified ranked higher), carousel on listing detail
+- Reply-time badges: messages record reply delay (median of last 30) → users.reply_minutes; shown after ≥3 replies on listing detail + public profile
+- Booking packages (Basic/Standard/Premium, max 3) + up to 5 pre-booking questions; booking requires package_tier + answers; accepted offer price overrides package
+- Stripe: user chose Stripe; key still not provided (demo mode). Next: request STRIPE_API_KEY, then auto-create webhook endpoint for STRIPE_WEBHOOK_SECRET
+- Brand: Wordmark now colours only "uR" green (src/ui.tsx Wordmark + email header)
+- Provider Earnings: GET /api/earnings (held/upcoming/paid_out/tips/lifetime + upcoming & recent rows), screen (app)/earnings.tsx, Profile → Earnings
+- REAL STRIPE (test key) live: core.py load_dotenv(override=True) so managed .env beats stale pod env. Connect uses Accounts v2 (StripeClient.v2.core.accounts, recipient config w/ stripe_transfers; account_links v2). Checkout requires provider transfers status active. POST /bookings/{id}/sync-payment confirms Checkout (booking + tip sessions) without webhook; webhook still supported once STRIPE_WEBHOOK_SECRET is set. Demo /pay disabled when Stripe configured.

@@ -11,6 +11,7 @@ import { api } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
 import { AvailabilityEditor } from "@/src/booking-ui";
+import { PackagesEditor, QuestionsEditor } from "@/src/market-ui";
 
 export default function CreateListing() {
   const router = useRouter();
@@ -26,6 +27,8 @@ export default function CreateListing() {
   const [avail, setAvail] = useState("");
   const [weekly, setWeekly] = useState<any>({ days: [0, 1, 2, 3, 4], start: "10:00", end: "18:00", slot_minutes: 60 });
   const [photos, setPhotos] = useState<string[]>([]);
+  const [packages, setPackages] = useState<any[]>([]);
+  const [questions, setQuestions] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -37,6 +40,7 @@ export default function CreateListing() {
         setTitle(l.title); setDescription(l.description); setPriceCad(l.price_cents ? String(l.price_cents / 100) : "");
         setLtype(l.listing_type); setCat(l.category_slug); setLocation(l.location || ""); setAvail(l.availability || ""); setPhotos(l.photos || []);
         if (l.weekly_availability) setWeekly(l.weekly_availability);
+        setPackages(l.packages || []); setQuestions(l.questions || []);
       }).catch((e) => { toast.error(e.message); router.back(); });
     }
   }, [editId]);
@@ -62,6 +66,8 @@ export default function CreateListing() {
         title: title.trim(), description: description.trim(), category_slug: cat, listing_type: ltype,
         price_cents: priceCents, currency: "cad", photos, location, availability: avail, cancellation_policy: "flexible",
         ...(ltype === "service" ? { weekly_availability: weekly } : {}),
+        packages: ltype === "guide" ? [] : packages.filter((p) => p.name.trim() && p.price_cents > 0),
+        questions: questions.map((q) => q.trim()).filter(Boolean),
       };
       const l = isEdit
         ? await api(`/listings/${editId}`, { method: "PATCH", body: JSON.stringify(payload) })
@@ -111,6 +117,15 @@ export default function CreateListing() {
               <AvailabilityEditor value={weekly} onChange={setWeekly} />
             </>
           )}
+
+          {ltype !== "guide" && (
+            <>
+              <Text style={styles.label}>Packages (optional) — Basic / Standard / Premium</Text>
+              <PackagesEditor value={packages} onChange={setPackages} />
+            </>
+          )}
+          <Text style={styles.label}>Questions for students before booking (optional)</Text>
+          <QuestionsEditor value={questions} onChange={setQuestions} />
 
           <Text style={styles.label}>Photos ({photos.length})</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: theme.spacing.sm, paddingVertical: 4 }}>

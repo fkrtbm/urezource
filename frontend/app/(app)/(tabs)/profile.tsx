@@ -211,6 +211,12 @@ export default function Profile() {
           <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
         </Pressable>
 
+        <Pressable testID="earnings-btn" onPress={() => router.push("/(app)/earnings" as any)} style={styles.settingsRow}>
+          <View style={styles.settingsIcon}><Ionicons name="wallet" size={18} color={theme.colors.success} /></View>
+          <Text style={styles.settingsLabel}>Earnings</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+        </Pressable>
+
         <Pressable testID="offers-btn" onPress={() => router.push("/(app)/offers" as any)} style={styles.settingsRow}>
           <View style={styles.settingsIcon}><Ionicons name="pricetag" size={18} color={theme.colors.brandPrimary} /></View>
           <Text style={styles.settingsLabel}>Offers</Text>

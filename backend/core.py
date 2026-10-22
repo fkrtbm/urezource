@@ -20,7 +20,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from pwdlib import PasswordHash
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / ".env")
+load_dotenv(ROOT_DIR / ".env", override=True)  # managed .env wins over stale pod env vars
 
 MONGO_URL = os.environ["MONGO_URL"]
 DB_NAME = os.environ["DB_NAME"]
