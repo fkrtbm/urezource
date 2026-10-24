@@ -30,7 +30,7 @@ export default function SavedSearches() {
         data={rows}
         keyExtractor={(s) => s.id}
         contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.sm }}
-        ListHeaderComponent={<Text style={styles.sub}>We'll notify you when a new listing matches one of these.</Text>}
+        ListHeaderComponent={<Text style={styles.sub}>We&apos;ll notify you when a new listing matches one of these.</Text>}
         ListEmptyComponent={<Text style={styles.empty}>No saved searches yet. Search on Explore and tap the bell to save it.</Text>}
         renderItem={({ item }) => (
           <View style={styles.row} testID={`saved-search-${item.id}`}>

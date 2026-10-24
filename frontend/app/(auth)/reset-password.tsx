@@ -50,7 +50,7 @@ export default function ResetPassword() {
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <Wordmark size={30} />
           <Text style={styles.title}>Choose a new password</Text>
-          <Text style={styles.sub}>Make it at least 6 characters. You'll be signed in on this device right after.</Text>
+          <Text style={styles.sub}>Make it at least 6 characters. You&apos;ll be signed in on this device right after.</Text>
           <View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}>
             <View style={styles.pwRow}>
               <TextInput testID="reset-pw1" style={[styles.input, { flex: 1 }]} placeholder="New password" placeholderTextColor={theme.colors.muted} value={pw1} onChangeText={setPw1} secureTextEntry={!show} autoComplete="new-password" />

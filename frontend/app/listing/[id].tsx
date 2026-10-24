@@ -270,7 +270,7 @@ export default function ListingDetail() {
         <TextInput style={styles.notes} placeholder="Note for the provider (optional)" placeholderTextColor={theme.colors.muted}
           value={notes} onChangeText={setNotes} maxLength={1000} multiline testID="book-notes" />
         {bookOffer ? <Text style={styles.offerText} testID="book-offer-price">Your accepted offer: {money(bookOffer.accepted_cents)}</Text> : null}
-        <Text style={styles.meta}>You won't be charged yet. Pay after sending the request — uRezource holds the money until it's done.</Text>
+        <Text style={styles.meta}>You won&apos;t be charged yet. Pay after sending the request — uRezource holds the money until it&apos;s done.</Text>
         <Button title="Send booking request" onPress={confirmBook} loading={booking} testID="book-confirm-btn" />
       </Sheet>
     </SafeAreaView>

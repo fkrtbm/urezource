@@ -50,7 +50,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {offline && (
         <Animated.View entering={FadeInUp} exiting={FadeOutUp} style={[styles.offline, { top }]} pointerEvents="none" testID="offline-banner">
           <Ionicons name="cloud-offline" size={14} color={theme.colors.onBrandSecondary} />
-          <Text style={styles.offlineText}>You're offline — changes will fail until you reconnect</Text>
+          <Text style={styles.offlineText}>You&apos;re offline — changes will fail until you reconnect</Text>
         </Animated.View>
       )}
       {items.map((t, i) => (

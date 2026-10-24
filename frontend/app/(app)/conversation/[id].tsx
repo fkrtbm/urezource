@@ -66,7 +66,7 @@ export default function Conversation() {
         {scamFromOther && (
           <View style={styles.scamBanner} testID="scam-banner">
             <Ionicons name="shield-half" size={18} color={theme.colors.warning} />
-            <Text style={styles.scamText}>Heads up: this chat mentions paying outside uRezource. Keep payments in-app so you're covered by refunds and support.</Text>
+            <Text style={styles.scamText}>Heads up: this chat mentions paying outside uRezource. Keep payments in-app so you&apos;re covered by refunds and support.</Text>
           </View>
         )}
         <FlatList
@@ -83,7 +83,7 @@ export default function Conversation() {
                 {(item.offapp_warning || (item.scam_warning && !mine)) && (
                   <View style={styles.offapp} testID="offapp-warning">
                     <Ionicons name="warning" size={14} color={theme.colors.warning} />
-                    <Text style={styles.flagText}>Payments made outside uRezource aren't protected.</Text>
+                    <Text style={styles.flagText}>Payments made outside uRezource aren&apos;t protected.</Text>
                   </View>
                 )}
               </Pressable>

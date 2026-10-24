@@ -95,7 +95,7 @@ export default function MyListings() {
                     </View>
                   </View>
                 </Pressable>
-                {item.status === "held" && <Text style={styles.heldNote}>Our safety check flagged this for a quick human review. It'll go live once approved.</Text>}
+                {item.status === "held" && <Text style={styles.heldNote}>Our safety check flagged this for a quick human review. It&apos;ll go live once approved.</Text>}
                 <View style={styles.actions}>
                   <Pressable onPress={() => router.push({ pathname: "/(app)/create-listing", params: { id: item.id } } as any)} style={styles.actionBtn} testID={`edit-${item.id}`}>
                     <Ionicons name="create-outline" size={18} color={theme.colors.onSurface} /><Text style={styles.actionText}>Edit</Text>

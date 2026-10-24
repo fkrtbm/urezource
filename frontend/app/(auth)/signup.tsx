@@ -21,6 +21,14 @@ export default function Signup() {
   const onSubmit = async () => {
     setErr("");
     if (!email || !password || !name) { setErr("Please fill in all fields"); return; }
+    // Name must not contain any numbers
+    // Test if the name contains ANY character that is NOT a letter or space
+    if (!/^[a-zA-Z\s]*$/.test(name)) {
+      setErr("Name cannot contain numbers, symbols, or special characters.");
+    } else {
+      setErr(""); // Clear error if valid
+    }   
+
     setLoading(true);
     try {
       const data = await api("/auth/signup", {

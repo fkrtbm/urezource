@@ -13,14 +13,19 @@ from typing import Optional
 
 import jwt
 import stripe
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from motor.motor_asyncio import AsyncIOMotorClient
 from pwdlib import PasswordHash
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / ".env", override=True)  # managed .env wins over stale pod env vars
+load_dotenv(ROOT_DIR / ".env")  # deployment-injected env wins over committed .env
+# Preview pods can carry a stale placeholder Stripe key in the process env; prefer the managed .env value then.
+if os.environ.get("STRIPE_API_KEY") in ("", "sk_test_emergent"):
+    _file_key = dotenv_values(ROOT_DIR / ".env").get("STRIPE_API_KEY")
+    if _file_key and _file_key != "sk_test_emergent":
+        os.environ["STRIPE_API_KEY"] = _file_key
 
 MONGO_URL = os.environ["MONGO_URL"]
 DB_NAME = os.environ["DB_NAME"]

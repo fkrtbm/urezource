@@ -50,7 +50,7 @@ export function ReportSheet({ visible, onClose, targetType, targetId, userId, us
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Report a concern" testID="report-sheet">
-      <Text style={styles.sub}>What's wrong? Reports are private.</Text>
+      <Text style={styles.sub}>What&apos;s wrong? Reports are private.</Text>
       <View style={styles.chips}>
         {REASONS.map((r) => <Chip key={r.key} label={r.label} active={reason === r.key} onPress={() => setReason(r.key)} testID={`report-reason-${r.key}`} />)}
       </View>

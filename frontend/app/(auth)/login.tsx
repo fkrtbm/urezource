@@ -21,6 +21,8 @@ export default function Login() {
     setErr("");
     setLoading(true);
     try {
+    
+
       const data = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
       await authStore.saveToken(data.access_token);
       await authStore.saveUser(data.user);

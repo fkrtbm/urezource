@@ -39,16 +39,16 @@ export default function ForgotPassword() {
             <View style={styles.sentBox} testID="forgot-sent">
               <Ionicons name="mail-open" size={44} color={theme.colors.brandPrimary} />
               <Text style={styles.title}>Check your inbox</Text>
-              <Text style={styles.sub}>If an account exists for <Text style={{ color: theme.colors.onSurface, fontWeight: "700" }}>{email.trim()}</Text>, we've sent a link to reset your password. It expires in 30 minutes.</Text>
+              <Text style={styles.sub}>If an account exists for <Text style={{ color: theme.colors.onSurface, fontWeight: "700" }}>{email.trim()}</Text>, we&apos;ve sent a link to reset your password. It expires in 30 minutes.</Text>
               <Button title="Back to log in" onPress={() => router.replace("/(auth)/login")} style={{ marginTop: theme.spacing.lg }} testID="forgot-done-btn" />
               <Pressable onPress={() => setSent(false)} style={{ marginTop: theme.spacing.md, alignItems: "center" }}>
-                <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700" }}>Didn't get it? Try again</Text>
+                <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700" }}>Didn&apos;t get it? Try again</Text>
               </Pressable>
             </View>
           ) : (
             <>
               <Text style={styles.title}>Forgot your password?</Text>
-              <Text style={styles.sub}>Enter the email you signed up with and we'll send you a reset link.</Text>
+              <Text style={styles.sub}>Enter the email you signed up with and we&apos;ll send you a reset link.</Text>
               <TextInput
                 testID="forgot-email" style={[styles.input, { marginTop: theme.spacing.xl }]} placeholder="Email"
                 placeholderTextColor={theme.colors.muted} value={email} onChangeText={setEmail}

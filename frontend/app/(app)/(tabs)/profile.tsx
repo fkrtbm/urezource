@@ -165,7 +165,7 @@ export default function Profile() {
             <Text style={styles.sectionTitle}>Payouts (Stripe)</Text>
           </View>
           {stripeStatus?.onboarded ? (
-            <Text style={styles.verifiedText}>✓ Payouts enabled. You'll receive 80% of each booking after platform fee.</Text>
+            <Text style={styles.verifiedText}>✓ Payouts enabled. You&apos;ll receive 80% of each booking after platform fee.</Text>
           ) : stripeStatus?.configured === false ? (
             <>
               <Text style={styles.sectionSub}>Stripe payouts are scaffolded. Add a real Stripe test key in <Text style={{ fontWeight: "700" }}>backend/.env</Text> (STRIPE_API_KEY) to activate.</Text>
@@ -191,7 +191,7 @@ export default function Profile() {
               <Ionicons name="add-circle" size={26} color={theme.colors.brandPrimary} />
             </Pressable>
           </View>
-          {myListings.length === 0 ? <Text style={styles.sectionSub}>You haven't posted any listings yet.</Text> :
+          {myListings.length === 0 ? <Text style={styles.sectionSub}>You haven&apos;t posted any listings yet.</Text> :
             myListings.slice(0, 3).map((l) => (
               <Pressable key={l.id} onPress={() => router.push(`/listing/${l.id}`)} style={styles.myListing}>
                 <View style={{ flex: 1 }}>

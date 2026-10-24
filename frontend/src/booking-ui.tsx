@@ -203,7 +203,7 @@ export function DisputeSheet({ visible, onClose, bookingId, onDone }: { visible:
   };
   return (
     <Sheet visible={visible} onClose={onClose} title="Report a problem" testID="dispute-sheet">
-      <Text style={styles.muted}>The payment stays on hold until our team reviews it. We'll update you both.</Text>
+      <Text style={styles.muted}>The payment stays on hold until our team reviews it. We&apos;ll update you both.</Text>
       <View style={styles.chips}>
         {DISPUTE_REASONS.map((r) => <Chip key={r.key} label={r.label} active={reason === r.key} onPress={() => setReason(r.key)} testID={`dispute-reason-${r.key}`} />)}
       </View>

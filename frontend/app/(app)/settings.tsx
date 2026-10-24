@@ -212,7 +212,7 @@ export default function Settings() {
             ) : supportSent ? (
               <View style={styles.successBox} testID="support-sent">
                 <Ionicons name="checkmark-circle" size={24} color={theme.colors.brand} />
-                <Text style={{ color: theme.colors.brand, fontWeight: "700" }}>Message sent! We'll be in touch.</Text>
+                <Text style={{ color: theme.colors.brand, fontWeight: "700" }}>Message sent! We&apos;ll be in touch.</Text>
               </View>
             ) : (
               <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.md }}>

@@ -42,7 +42,7 @@ export default function AISearch() {
           <View style={styles.hero}>
             <Ionicons name="sparkles" size={30} color={theme.colors.brandPrimary} />
             <Text style={styles.heroTitle}>Tell us what you need</Text>
-            <Text style={styles.heroSub}>Ask in plain language. We'll match you with providers.</Text>
+            <Text style={styles.heroSub}>Ask in plain language. We&apos;ll match you with providers.</Text>
           </View>
           <TextInput testID="ai-query-input" style={styles.input} value={q} onChangeText={setQ} placeholder="e.g. affordable grad photos this weekend" placeholderTextColor={theme.colors.muted} multiline />
           <Button title="Match me" onPress={() => run()} loading={loading} testID="ai-submit-btn" />
@@ -75,7 +75,7 @@ export default function AISearch() {
                 <View style={styles.noMatch} testID="ai-no-match">
                   <Ionicons name="search-outline" size={40} color={theme.colors.warning} />
                   <Text style={styles.noMatchTitle}>No matches yet</Text>
-                  <Text style={styles.noMatchSub}>We've saved your request. Providers may reach out.</Text>
+                  <Text style={styles.noMatchSub}>We&apos;ve saved your request. Providers may reach out.</Text>
                 </View>
               ) : (
                 <>
