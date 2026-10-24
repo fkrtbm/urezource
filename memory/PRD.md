@@ -89,3 +89,8 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Brand: Wordmark now colours only "uR" green (src/ui.tsx Wordmark + email header)
 - Provider Earnings: GET /api/earnings (held/upcoming/paid_out/tips/lifetime + upcoming & recent rows), screen (app)/earnings.tsx, Profile → Earnings
 - REAL STRIPE (test key) live: core.py load_dotenv(override=True) so managed .env beats stale pod env. Connect uses Accounts v2 (StripeClient.v2.core.accounts, recipient config w/ stripe_transfers; account_links v2). Checkout requires provider transfers status active. POST /bookings/{id}/sync-payment confirms Checkout (booking + tip sessions) without webhook; webhook still supported once STRIPE_WEBHOOK_SECRET is set. Demo /pay disabled when Stripe configured.
+
+## Expo SDK 58 upgrade (done)
+- expo ^58, react-native 0.88.0, react 19.3.0, expo-router ~58.0.26; expo-doctor 20/20 passed
+- Removed StatusBar backgroundColor prop (removed in RN 0.87+). web.output stays "single" (SDK 58 defaults to server otherwise)
+- ESLint import/namespace false positives for expo-splash-screen/expo-notifications after upgrade (runtime OK)

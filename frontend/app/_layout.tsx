@@ -102,7 +102,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <SafeAreaProvider>
         <ToastProvider>
-        <StatusBar barStyle={theme.mode === "dark" ? "light-content" : "dark-content"} backgroundColor={theme.colors.surface} />
+        <StatusBar barStyle={theme.mode === "dark" ? "light-content" : "dark-content"} />
         <Stack key={`theme-${themeV}`} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.surface } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
