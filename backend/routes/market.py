@@ -258,15 +258,17 @@ async def _revenue_rows() -> list[dict]:
 async def admin_revenue(admin: dict = Depends(require_admin)):
     rows = await _revenue_rows()
     t = now().astimezone(LOCAL_TZ)
-    out = {"today": 0, "month": 0, "all_time": 0, "processing_cents": 0, "net_cents": 0, "held_for_providers_cents": 0}
+    out = {"today": 0, "month": 0, "all_time": 0, "discounts_cents": 0, "processing_cents": 0, "net_cents": 0, "held_for_providers_cents": 0}
     for b in rows:
         bd = fees.booking_breakdown(b)
         paid = as_utc(b["paid_at"]).astimezone(LOCAL_TZ) if b.get("paid_at") else None
-        out["all_time"] += bd["platform_cut_cents"]
+        earned = bd["platform_cut_cents"] - bd["discount_cents"]  # fees after promos/first-booking discounts
+        out["all_time"] += earned
+        out["discounts_cents"] += bd["discount_cents"]
         if paid and paid.year == t.year and paid.month == t.month:
-            out["month"] += bd["platform_cut_cents"]
+            out["month"] += earned
             if paid.day == t.day:
-                out["today"] += bd["platform_cut_cents"]
+                out["today"] += earned
         out["processing_cents"] += bd["platform_processing_cents"]
         out["net_cents"] += bd["platform_net_cents"]
         if b.get("payout_status") in ("held", "disputed", "releasing"):
@@ -278,14 +280,15 @@ async def admin_revenue(admin: dict = Depends(require_admin)):
 async def admin_revenue_csv(month: str = "", admin: dict = Depends(require_admin)):
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["booking_id", "paid_at", "listing", "price", "tip", "fee_pct", "platform_cut", "platform_processing", "platform_net", "provider_net", "payout_status"])
+    w.writerow(["booking_id", "paid_at", "listing", "price", "tip", "fee_pct", "platform_cut", "discount", "discount_source", "platform_processing", "platform_net", "provider_net", "payout_status"])
     for b in await _revenue_rows():
         paid = as_utc(b["paid_at"]).astimezone(LOCAL_TZ) if b.get("paid_at") else None
         if month and (not paid or paid.strftime("%Y-%m") != month):
             continue
         bd = fees.booking_breakdown(b)
         w.writerow([b["id"], paid.isoformat() if paid else "", b["listing_title"], bd["price_cents"] / 100, bd["tip_cents"] / 100,
-                    bd["cut_bps"] / 100, bd["platform_cut_cents"] / 100, bd["platform_processing_cents"] / 100,
+                    bd["cut_bps"] / 100, bd["platform_cut_cents"] / 100, bd["discount_cents"] / 100, b.get("discount_source") or "",
+                    bd["platform_processing_cents"] / 100,
                     bd["platform_net_cents"] / 100, bd["net_cents"] / 100, b.get("payout_status")])
     return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename=urezource-revenue-{month or 'all'}.csv"})
 

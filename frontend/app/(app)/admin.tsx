@@ -9,6 +9,7 @@ import { Card } from "@/src/ui";
 import { api } from "@/src/api";
 import { toast } from "@/src/toast";
 import { AdminRevenue, AdminDisputes, AdminReports, AdminMeetupSpots } from "@/src/AdminSafety";
+import { AdminPromos } from "@/src/AdminPromos";
 
 export default function Admin() {
   const router = useRouter();
@@ -87,6 +88,7 @@ export default function Admin() {
         </Card>
 
         <AdminRevenue />
+        <AdminPromos />
         <AdminDisputes onChange={load} />
         <AdminReports onChange={load} />
         <AdminMeetupSpots />

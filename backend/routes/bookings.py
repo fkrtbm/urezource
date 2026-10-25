@@ -81,7 +81,13 @@ def _provider_share(b: dict) -> int:
 def _total(b: dict) -> int:
     """What the customer pays. v2: listed price + tip (no buyer fee). Legacy: price + 20% buyer fee + tip."""
     buyer_fee = 0 if b.get("fee_model") == "v2" else int(b.get("platform_fee_cents", 0))
-    return int(b["amount_cents"]) + buyer_fee + int(b.get("tip_cents", 0))
+    return int(b["amount_cents"]) - int(b.get("discount_cents", 0) or 0) + buyer_fee + int(b.get("tip_cents", 0))
+
+
+def _paid_discount(meta) -> dict:
+    """The discount actually charged in the Stripe session (source of truth over the booking doc)."""
+    d = meta.get("discount_cents")
+    return {"discount_cents": int(d)} if d not in (None, "") else {}
 
 
 def _clean_tip(cents: int) -> int:
@@ -118,6 +124,8 @@ async def _mark_paid(bid: str, by: Optional[str], extra: Optional[dict] = None) 
     fields = {"payment_status": "paid", "payout_status": "held", "status": "confirmed",
               "paid_at": now(), "auto_release_at": auto, **(extra or {})}
     b = await _update(bid, fields, "paid", by)
+    if b.get("promo_code_id"):
+        await db.promo_codes.update_one({"id": b["promo_code_id"]}, {"$inc": {"uses": 1}})
     await _notify(b["provider_id"], "Booking paid — funds held",
                   f"{b['customer_name']} paid for \"{b['listing_title']}\". uRezource holds the money until it's complete.", bid)
     await send_booking_receipt(bid)
@@ -366,7 +374,7 @@ async def get_booking(booking_id: str, user: dict = Depends(get_current_user)):
                         and b["status"] in ("confirmed", "in_progress", "completed") and (dl is None or dl > now()))
     b["hold_days"] = HOLD_DAYS
     if b.get("fee_model") == "v2" and user["id"] == b["provider_id"]:
-        b["breakdown"] = fees.breakdown(int(b["amount_cents"]), int(b.get("tip_cents", 0)))
+        b["breakdown"] = fees.booking_breakdown(b)
     return b
 
 
@@ -495,6 +503,8 @@ async def mock_pay_booking(booking_id: str, body: PayIn = PayIn(), user: dict = 
     if b["status"] not in ("pending", "accepted") or b["payment_status"] != "unpaid":
         raise HTTPException(409, "This booking can't be paid now")
     tip = _clean_tip(body.tip_cents)
+    from routes.promos import apply_discount
+    await apply_discount(b, user, body.promo_code)
     return await _mark_paid(booking_id, user["id"], {"tip_cents": tip})
 
 
@@ -653,16 +663,25 @@ async def create_stripe_checkout(booking_id: str, body: PayIn = PayIn(), user: d
         raise HTTPException(409, "This provider hasn't finished payout setup yet. Message them to complete it, then try again.")
 
     tip = _clean_tip(body.tip_cents)
+    old_sid = booking.get("stripe_checkout_session_id")
+    if old_sid:  # only one payable session per booking, so the stored discount always matches what's charged
+        try:
+            await run_in_threadpool(lambda: stripe.checkout.Session.expire(old_sid))
+        except stripe.error.StripeError:
+            pass  # already expired/completed
+    from routes.promos import apply_discount
+    disc = await apply_discount(booking, user, body.promo_code)
     amount, cur = int(booking["amount_cents"]), booking.get("currency", "cad")
     fee = 0 if booking.get("fee_model") == "v2" else int(booking["platform_fee_cents"])
-    items = [{"price_data": {"currency": cur, "product_data": {"name": booking["listing_title"]}, "unit_amount": amount + fee}, "quantity": 1}]
+    name = booking["listing_title"] + (f" ({disc['label']} −${disc['discount_cents'] / 100:,.2f})" if disc["discount_cents"] else "")
+    items = [{"price_data": {"currency": cur, "product_data": {"name": name[:250]}, "unit_amount": amount + fee - disc["discount_cents"]}, "quantity": 1}]
     if tip:
         items.append({"price_data": {"currency": cur, "product_data": {"name": "Tip (100% to provider)"}, "unit_amount": tip}, "quantity": 1})
     session = await run_in_threadpool(lambda: stripe.checkout.Session.create(
         mode="payment", line_items=items,
         success_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?paid=1",
         cancel_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?cancelled=1",
-        metadata={"booking_id": booking_id, "kind": "booking", "tip_cents": str(tip)},
+        metadata={"booking_id": booking_id, "kind": "booking", "tip_cents": str(tip), "discount_cents": str(disc["discount_cents"])},
         payment_intent_data={"transfer_group": f"BOOKING_{booking_id}", "metadata": {"booking_id": booking_id}},
     ))
     await db.bookings.update_one({"id": booking_id}, {"$set": {"stripe_checkout_session_id": session.id}})
@@ -692,7 +711,7 @@ async def sync_payment(booking_id: str, user: dict = Depends(get_current_user)):
         else:
             claimed = await db.bookings.find_one_and_update({"id": booking_id, "payment_status": "unpaid"}, {"$set": {"payment_status": "processing"}})
             if claimed:
-                await _mark_paid(booking_id, b["customer_id"], {"tip_cents": int(meta.get("tip_cents") or 0),
+                await _mark_paid(booking_id, b["customer_id"], {"tip_cents": int(meta.get("tip_cents") or 0), **_paid_discount(meta),
                                                                "stripe_payment_intent_id": pi_id, "stripe_charge_id": charge_id})
     return await get_booking(booking_id, user)
 
@@ -735,7 +754,7 @@ async def stripe_webhook(request: Request):
                 if res.modified_count:
                     await _apply_tip(b, tip, charge_id, b["customer_id"])
             elif await db.bookings.find_one_and_update({"id": bid, "payment_status": "unpaid"}, {"$set": {"payment_status": "processing"}}):
-                await _mark_paid(bid, b["customer_id"], {"tip_cents": tip, "stripe_payment_intent_id": pi_id, "stripe_charge_id": charge_id})
+                await _mark_paid(bid, b["customer_id"], {"tip_cents": tip, **_paid_discount(meta), "stripe_payment_intent_id": pi_id, "stripe_charge_id": charge_id})
     elif et == "charge.dispute.created":
         b = await db.bookings.find_one({"stripe_charge_id": obj.get("charge")})
         if b:

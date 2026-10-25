@@ -101,3 +101,9 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Edit profile (bio/offer/skills/website), favourite providers, Earnings screen, Admin Revenue + CSV (web download).
 - Tests: backend/tests/test_iteration12_revenue_profiles.py + test_iteration12b_refund_tz_fixes.py (39 pass, run -n0).
 - Next: Apple Pay/Google Pay (P1), promo codes (P2), reduced fees for top providers (P2), test isolation (P3).
+
+## Iteration 13 — Promo codes, first-booking discount, wallets (TESTED)
+- Apple Pay + Google Pay: kept hosted Stripe Checkout (user choice); enabled both in the Stripe default payment method configuration; pay sheet shows wallet hint.
+- Automatic $5 first-booking discount + admin promo codes (percent / fixed), best single discount wins, capped at uRezource's cut (routes/promos.py). Provider pay never changes. Old checkout sessions are expired on re-checkout; charged discount read from session metadata.
+- Admin: Promo codes card (src/AdminPromos.tsx), Revenue shows discounts. Receipt email shows discount.
+- Tests: tests/test_iteration13_promos_discounts.py (60 pass with iteration 12 suites, -n0).

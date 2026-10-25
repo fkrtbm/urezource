@@ -26,28 +26,36 @@ def provider_processing_share(total_cents: int) -> int:
     return processing_fee(total_cents) // 2  # odd cent stays with provider
 
 
-def breakdown(price_cents: int, tip_cents: int = 0, kept_cents: int | None = None) -> dict:
-    """kept_cents: price actually kept after a partial refund (cut recalculated on it)."""
+def breakdown(price_cents: int, tip_cents: int = 0, kept_cents: int | None = None, discount_cents: int = 0) -> dict:
+    """kept_cents: price actually kept after a partial refund (cut recalculated on it).
+    discount_cents: student discount (promo / first booking) paid out of uRezource's cut — provider net is unchanged."""
     kept = int(price_cents if kept_cents is None else kept_cents)
     cut = platform_cut(kept)
-    proc = processing_fee(kept + tip_cents)
-    prov_proc = proc // 2
+    disc = min(int(discount_cents), cut) if kept > 0 else 0  # never more than the cut, even after a partial refund
+    proc = processing_fee(max(0, kept - disc) + tip_cents)
+    prov_proc = processing_fee(kept + tip_cents) // 2  # provider's share as if undiscounted — discounts never change provider pay
     net = max(0, kept - cut - prov_proc + tip_cents)
     return {"price_cents": kept, "tip_cents": tip_cents, "cut_bps": cut_bps(kept), "platform_cut_cents": cut,
-            "processing_cents": proc, "provider_processing_cents": prov_proc, "platform_processing_cents": proc - prov_proc,
-            "net_cents": net, "platform_net_cents": cut - (proc - prov_proc)}
+            "discount_cents": disc, "processing_cents": proc, "provider_processing_cents": prov_proc,
+            "platform_processing_cents": proc - prov_proc, "net_cents": net,
+            "platform_net_cents": cut - disc - (proc - prov_proc)}
 
 
-def kept_price(b: dict) -> int:
-    """Listed price the provider keeps after refunds (refunds come out of the price first, then the tip)."""
-    price = int(b["amount_cents"])
-    return price - min(int(b.get("refunded_cents", 0) or 0), price)
+def max_discount(price_cents: int) -> int:
+    """Discounts are capped at uRezource's cut so providers always get their full share."""
+    return platform_cut(price_cents)
 
 
 def booking_breakdown(b: dict) -> dict:
+    """Refunds come out of the charged price first, then the tip."""
     price, tip = int(b["amount_cents"]), int(b.get("tip_cents", 0))
-    tip_refunded = max(0, int(b.get("refunded_cents", 0) or 0) - price)
-    return breakdown(price, max(0, tip - tip_refunded), kept_price(b))
+    disc = int(b.get("discount_cents", 0) or 0)
+    charged_price = price - disc
+    refunded = int(b.get("refunded_cents", 0) or 0)
+    refunded_price = min(refunded, charged_price)
+    kept = 0 if refunded_price >= charged_price else price - refunded_price
+    tip_refunded = max(0, refunded - charged_price)
+    return breakdown(price, max(0, tip - tip_refunded), kept, disc)
 
 
 def fee_table() -> dict:

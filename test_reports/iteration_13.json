@@ -1,0 +1,46 @@
+{
+  "summary": "I tested promo codes, the automatic first-booking discount, the wallet hint and admin promo/revenue on the backend and frontend. Backend: 19 of 21 new tests pass. The 2 failures are fee-math findings, not crashes. The 39 iteration-12 regression tests all pass. Checkout line items were verified in-process with Stripe and _account_state mocked: unit_amount = price - discount, the tip is a separate line, the booking stores the discount fields, _mark_paid increments promo uses, and revenue and CSV deltas are correct. Over HTTP, checkout returns 409 because no provider has active Stripe payouts, so the real Stripe Checkout page (and its Apple Pay / Google Pay buttons) was not opened or verified. Frontend (390x844): the pay sheet showed the auto first-booking discount ($45 → −$5, $25 → −$3.75 'max for this booking'). A bad code shows promo-error and falls back to the first-booking discount. WELCOME15 → −$6.75, total $38.25; tip updates the total; wallet-hint text shows; pay-confirm shows the payout 409 toast. Paid booking detail shows discount-amount, and the provider view shows '(paid by uRezource)'. In admin, I created a promo code, toggled it, got the duplicate and percent-range error toasts, and saw revenue-discounts update. No deprecated Expo packages detected.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "fees.breakdown / booking_breakdown", "issue": "Provider net is NOT unchanged by discounts: processing is computed on the discounted charge (kept - disc + tip), so the provider's processing share drops and net rises a few cents ($45 + $3 tip with $6 promo: 4049 vs 4041; $25 with first booking: 2079 vs 2074). The provider never loses money, but this differs from the spec 'net_cents unchanged'. Decide which behaviour is intended."},
+      {"endpoint": "fees.booking_breakdown (partial refund)", "issue": "The discount is not reduced on partial refunds. Example: $25, discount 375, refund $10 → kept 1500, cut recalculated to 225, but discount stays 375. platform_net = -182 and revenue 'earned' (cut - disc) = -150 for that booking. Cap the discount at platform_cut(kept) or prorate it."},
+      {"endpoint": "POST /api/bookings/{id}/checkout (first booking)", "issue": "Abuse vector: first-booking eligibility only excludes bookings that are processing or paid. A new user can open checkout for several unpaid bookings, and each session is priced with the $5 discount and can be paid. Re-check eligibility when payment is confirmed (sync/webhook), or reserve the first-booking discount on one booking."},
+      {"endpoint": "POST /api/bookings/{id}/checkout (repeat sessions)", "issue": "Each checkout call overwrites the booking's discount_cents, but earlier Stripe sessions stay payable at their old price. Paying an older session (e.g. one with a bigger promo) leaves booking.discount_cents and _total (refund cap) out of step with what was actually charged. Store discount_cents in session metadata and reconcile on payment, or expire old sessions."},
+      {"endpoint": "GET /api/bookings/{id}/discount", "issue": "There is no rate limit on code lookups, so guessable codes can be brute-forced. There are also no per-user, max-use or expiry limits, so WELCOME15 can be reused without limit by the same user. These limits weren't in the requirements; consider them."},
+      {"endpoint": "POST /api/admin/promo-codes", "issue": "Duplicate check is find-then-insert with no unique index on promo_codes.code, so concurrent creates can make duplicates. Add a unique index."},
+      {"endpoint": "GET /api/bookings/{id}/discount (legacy fee_model)", "issue": "Non-v2 bookings have cap 0, so a valid code silently returns discount 0 with no message. The UI then shows nothing after Apply."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "pay-confirm-btn → Stripe Checkout", "issue": "Could not be verified end to end: no provider has active Stripe payouts (maya's acct is not onboarded), so checkout returns 409 and the app correctly shows the 'hasn't finished payout setup' toast. The Apple Pay / Google Pay wallet buttons on the hosted page are unverified.", "affected_testIDs": ["pay-confirm-btn"]}
+    ],
+    "design_issues": [
+      {"screen": "Admin > Promo codes", "issues": ["promo-value-input overflows the card's right edge at 390px width. The row with two chips and a flex:1 TextInput needs minWidth:0 or a smaller input.", "The 'Off' toggle text is muted grey on a light grey background, which is low contrast."]},
+      {"screen": "Booking detail (provider view) Order summary", "issues": ["The provider sees 'First booking discount (paid by uRezource) −$3.75' as a minus line above 'uRezource fee −$3.75' and 'You earn $20.79'. The lines appear to subtract twice and read as if the math is wrong. Show the discount as an informational line, not a deduction."]},
+      {"screen": "Pay sheet", "issues": ["The disabled Apply button (faded amber with light text) has low contrast. This is minor."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration13_promos_discounts.py", "/app/backend/tests/seed_iter13_ui.py", "/app/test_reports/pytest/pytest_iter13.xml"],
+  "action_items": [
+    "Decide whether provider net must be exactly unchanged by discounts. If so, compute the provider's processing share on the undiscounted price, or document that providers gain a few cents.",
+    "booking_breakdown: cap discount_cents at platform_cut(kept) on partial refunds (or prorate) so platform_net and revenue 'earned' don't go negative.",
+    "Prevent multiple first-booking discounts across several unpaid bookings, and reconcile the charged amount and discount from Stripe session metadata on payment (stale sessions).",
+    "Add a unique index on promo_codes.code. Consider rate-limiting /bookings/{id}/discount and adding per-user, max-use and expiry limits.",
+    "Fix the AdminPromos value-input overflow and the 'Off' toggle contrast. Reword the provider order-summary discount line as informational."
+  ],
+  "critical_code_review_comments": [
+    "routes/bookings.py is 768 lines, over the 700-line guideline; consider splitting out the checkout and Stripe code.",
+    "Platform net is negative for any discount that hits the cap (cap = cut, so uRezource also pays its processing share). This is by design, but expect negative net revenue on first bookings under $33."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration13_promos_discounts.py", "/app/backend/tests/seed_iter13_ui.py"],
+  "success_rate": {"backend": "90% (19/21 new; the 2 failures are fee-math findings) + 39/39 regression", "frontend": "100% of the requested flows I could test; the real Stripe Checkout page was not tested"},
+  "seed_data_creation": "Created and cleaned up temporary TEST users, bookings and promo codes. Only WELCOME15 and FIVEOFF remain (uses 0). One receipt email was sent to test_it13ui@example.com during the UI paid-state check.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: export $(grep EXPO_PUBLIC_BACKEND_URL /app/frontend/.env); pytest tests/test_iteration13_promos_discounts.py -n0. The checkout test runs in-process and mocks bk._account_state and stripe.checkout.Session.create, because no provider has active payouts. TestFeesUnit::test_breakdown_discount and test_partial_refund_discount_vs_cut capture the reported fee issues and should pass once those are fixed. For UI, seed_iter13_ui.py creates test_it13ui@example.com / Test1234! with 2 unpaid bookings; run it with 'clean' to remove them.",
+  "rca_of_issue": "Provider net drift: fees.breakdown computes processing_fee(kept - disc + tip) and splits it 50/50, so a lower charge lowers the provider's share. Negative platform net on partial refund: booking_breakdown passes the original disc while the cut is recalculated on the smaller kept amount."
+}

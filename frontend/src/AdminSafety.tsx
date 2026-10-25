@@ -49,6 +49,7 @@ export function AdminRevenue() {
       {line("Fees earned today", r.today, "today")}
       {line("Fees earned this month", r.month, "month")}
       {line("Fees earned all time", r.all_time, "all")}
+      {line("Discounts given (promos + first booking)", r.discounts_cents || 0, "discounts")}
       {line("Your processing share", r.processing_cents, "processing")}
       {line("Net revenue", r.net_cents, "net")}
       {line("Held for providers", r.held_for_providers_cents, "held")}

@@ -28,6 +28,21 @@ export default function BookingDetail() {
   const [tip, setTip] = useState(0);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [spotsOpen, setSpotsOpen] = useState(false);
+  const [promo, setPromo] = useState("");
+  const [disc, setDisc] = useState<any>(null);
+  const [promoErr, setPromoErr] = useState("");
+  const [checking, setChecking] = useState(false);
+
+  const quote = async (code: string) => {
+    setChecking(true); setPromoErr("");
+    try { setDisc(await api(`/bookings/${id}/discount?code=${encodeURIComponent(code.trim())}`)); }
+    catch (e: any) {
+      setPromoErr(e.message);
+      if (code) setDisc(await api(`/bookings/${id}/discount`).catch(() => null));
+    }
+    finally { setChecking(false); }
+  };
+  const openPay = () => { setTip(0); setPromo(""); setDisc(null); setPromoErr(""); setPayOpen(true); quote(""); };
 
   const load = useCallback(async () => {
     try {
@@ -52,14 +67,15 @@ export default function BookingDetail() {
   const post = (path: string, body?: any) => api(`/bookings/${id}/${path}`, { method: "POST", body: body ? JSON.stringify(body) : undefined });
 
   const pay = () => run("pay", async () => {
+    const code = disc?.source === "promo" ? disc.code : undefined;
     try {
-      const s = await post("checkout", { tip_cents: tip });
+      const s = await post("checkout", { tip_cents: tip, promo_code: code });
       await WebBrowser.openBrowserAsync(s.url);
       await post("sync-payment");
     } catch (e: any) {
       const m = String(e.message);
       if (!m.includes("not configured")) throw e; // real Stripe errors surface; demo fallback only when Stripe is off
-      await post("pay", { tip_cents: tip }); // demo mode
+      await post("pay", { tip_cents: tip, promo_code: code }); // demo mode
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
     setPayOpen(false);
@@ -104,7 +120,8 @@ export default function BookingDetail() {
   const isProvider = uid === b.provider_id;
   const legacyFee = b.fee_model === "v2" ? 0 : b.platform_fee_cents;
   const base = b.amount_cents + legacyFee;
-  const total = base + (b.tip_cents || 0);
+  const total = base - (b.discount_cents || 0) + (b.tip_cents || 0);
+  const payDisc = disc?.discount_cents || 0;
   const steps = new Set((b.timeline || []).map((s: any) => s.step));
   const open = ["pending", "accepted", "confirmed", "in_progress"].includes(b.status);
   const paid = b.payment_status === "paid";
@@ -160,7 +177,7 @@ export default function BookingDetail() {
 
         {/* Customer actions */}
         {isCustomer && b.payment_status === "unpaid" && ["pending", "accepted"].includes(b.status) && (
-          <Button title={`Pay ${money(base)}`} onPress={() => { setTip(0); setPayOpen(true); }} testID="pay-btn" />
+          <Button title={`Pay ${money(base)}`} onPress={openPay} testID="pay-btn" />
         )}
         {isCustomer && paid && ["confirmed", "in_progress", "completed"].includes(b.status) && b.payout_status === "held" && !b.dispute_open && (
           <Button title="Confirm it's done & release payment" onPress={confirmDone} loading={busy === "confirm"} testID="confirm-done-btn" />
@@ -182,17 +199,21 @@ export default function BookingDetail() {
           <Text style={styles.section}>Order summary</Text>
           <View style={styles.row}><Text style={styles.rowText}>Subtotal</Text><Text style={styles.rowText}>{money(b.amount_cents)}</Text></View>
           {legacyFee ? <View style={styles.row}><Text style={styles.rowText}>Platform fee</Text><Text style={styles.rowText}>{money(legacyFee)}</Text></View> : null}
+          {b.payment_status !== "unpaid" && b.discount_cents && isCustomer ? (
+            <View style={styles.row}><Text style={styles.rowText}>{b.discount_label || "Discount"}</Text><Text style={[styles.rowText, { color: theme.colors.success }]} testID="discount-amount">−{money(b.discount_cents)}</Text></View>
+          ) : null}
           {b.breakdown ? (
             <View style={styles.earn} testID="provider-breakdown">
               <View style={styles.row}><Text style={styles.meta}>uRezource fee ({b.breakdown.cut_bps / 100}%)</Text><Text style={styles.meta}>−{money(b.breakdown.platform_cut_cents)}</Text></View>
               <View style={styles.row}><Text style={styles.meta}>Your processing share</Text><Text style={styles.meta}>−{money(b.breakdown.provider_processing_cents)}</Text></View>
               <View style={styles.row}><Text style={[styles.rowText, { fontWeight: "700" }]}>You earn</Text><Text style={[styles.total, { color: theme.colors.success }]} testID="provider-net">{money(b.breakdown.net_cents)}</Text></View>
+              {b.breakdown.discount_cents ? <Text style={styles.meta} testID="provider-discount-note">The student got {money(b.breakdown.discount_cents)} off ({b.discount_label || "discount"}). uRezource covers it, so your earnings don&apos;t change.</Text> : null}
             </View>
           ) : null}
           {b.tip_cents ? <View style={styles.row}><Text style={styles.rowText}>Tip (100% to provider)</Text><Text style={styles.rowText} testID="tip-amount">{money(b.tip_cents)}</Text></View> : null}
           <View style={[styles.row, styles.totalRow]}>
             <Text style={[styles.rowText, { fontWeight: "700" }]}>Total</Text>
-            <Text style={styles.total}>{money(total)}</Text>
+            <Text style={styles.total}>{money(b.payment_status === "unpaid" ? base + (b.tip_cents || 0) : total)}</Text>
           </View>
           {b.refunded_cents ? <Text style={styles.refundNote} testID="refund-note">Refunded {money(b.refunded_cents)}{b.stripe_refund_id ? " — allow 5–10 business days to appear on the card." : "."}</Text> : null}
           {b.paid_out_at ? <Text style={styles.meta}>Paid out {money(b.payout_cents || 0)} · {fmtTime(b.paid_out_at)}</Text> : null}
@@ -220,8 +241,30 @@ export default function BookingDetail() {
         <ProtectionBadge b={{ payout_status: "none" }} />
         <Text style={styles.section}>Add a tip?</Text>
         <TipPicker base={b.amount_cents} value={tip} onChange={setTip} />
-        <View style={[styles.row, styles.totalRow]}><Text style={[styles.rowText, { fontWeight: "700" }]}>Total</Text><Text style={styles.total} testID="checkout-total">{money(base + tip)}</Text></View>
-        <Button title={`Pay ${money(base + tip)}`} onPress={pay} loading={busy === "pay"} testID="pay-confirm-btn" />
+        <Text style={styles.section}>Promo code</Text>
+        <View style={styles.promoRow}>
+          <TextInput style={styles.promoInput} value={promo} onChangeText={(t) => { setPromo(t.toUpperCase()); setPromoErr(""); }} placeholder="Enter code"
+            placeholderTextColor={theme.colors.muted} autoCapitalize="characters" autoCorrect={false} maxLength={20} testID="promo-input"
+            onSubmitEditing={() => promo.trim() && quote(promo)} />
+          <Button title="Apply" variant="secondary" onPress={() => quote(promo)} disabled={!promo.trim()} loading={checking} testID="promo-apply" />
+        </View>
+        {promoErr ? <Text style={styles.promoErr} testID="promo-error">{promoErr}</Text> : null}
+        <View style={styles.row}><Text style={styles.rowText}>Subtotal</Text><Text style={styles.rowText}>{money(base)}</Text></View>
+        {payDisc ? (
+          <View style={styles.row}>
+            <Text style={[styles.rowText, { color: theme.colors.success, flex: 1 }]} testID="checkout-discount-label">{disc.label}{disc.capped ? " (max for this booking)" : ""}</Text>
+            <Text style={[styles.rowText, { color: theme.colors.success }]} testID="checkout-discount">−{money(payDisc)}</Text>
+          </View>
+        ) : null}
+        {tip ? <View style={styles.row}><Text style={styles.rowText}>Tip</Text><Text style={styles.rowText}>{money(tip)}</Text></View> : null}
+        <View style={[styles.row, styles.totalRow]}><Text style={[styles.rowText, { fontWeight: "700" }]}>Total</Text><Text style={styles.total} testID="checkout-total">{money(base - payDisc + tip)}</Text></View>
+        <View style={styles.wallets} testID="wallet-hint">
+          <Ionicons name="logo-apple" size={16} color={theme.colors.onSurfaceSecondary} />
+          <Ionicons name="logo-google" size={14} color={theme.colors.onSurfaceSecondary} />
+          <Ionicons name="card" size={16} color={theme.colors.onSurfaceSecondary} />
+          <Text style={styles.walletText}>Pay with Apple Pay, Google Pay or card on the secure Stripe page</Text>
+        </View>
+        <Button title={`Pay ${money(base - payDisc + tip)}`} onPress={pay} loading={busy === "pay"} disabled={checking} testID="pay-confirm-btn" />
       </Sheet>
       <Sheet visible={tipOpen} onClose={() => setTipOpen(false)} title={`Tip ${b.provider_name}`} testID="tip-sheet">
         <TipPicker base={b.amount_cents} value={tip} onChange={setTip} />
@@ -249,4 +292,9 @@ const styles = themed(() => ({
   earn: { marginTop: theme.spacing.sm, paddingTop: theme.spacing.sm, borderTopWidth: 1, borderTopColor: theme.colors.border },
   spotRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, borderWidth: 1, borderColor: theme.colors.border, minHeight: 52 },
   spotText: { flex: 1, color: theme.colors.onSurface, fontWeight: "600" },
+  promoRow: { flexDirection: "row", gap: theme.spacing.sm, alignItems: "center", marginTop: theme.spacing.sm },
+  promoInput: { flex: 1, minHeight: 48, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, color: theme.colors.onSurface, backgroundColor: theme.colors.surfaceTertiary, letterSpacing: 1 },
+  promoErr: { color: theme.colors.error, fontSize: 13, fontWeight: "600", marginTop: 4 },
+  wallets: { flexDirection: "row", alignItems: "center", gap: 6, marginVertical: theme.spacing.sm },
+  walletText: { flex: 1, fontSize: 12, color: theme.colors.onSurfaceSecondary },
 }));

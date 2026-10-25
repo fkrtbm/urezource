@@ -126,6 +126,7 @@ class BookingIn(BaseModel):
 
 class PayIn(BaseModel):
     tip_cents: int = 0
+    promo_code: Optional[str] = None
 
 
 class TipIn(BaseModel):
