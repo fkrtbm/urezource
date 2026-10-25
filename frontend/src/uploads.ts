@@ -17,7 +17,7 @@ export async function pickAndUploadImage(): Promise<{ id: string; url: string } 
   return uploadUri(asset.uri, asset.fileName || `photo-${Date.now()}.jpg`, asset.mimeType || "image/jpeg");
 }
 
-export async function uploadUri(uri: string, name: string, type: string): Promise<{ id: string; url: string }> {
+export async function uploadUri(uri: string, name: string, type: string, purpose: "public" | "dispute" | "chat" = "public"): Promise<{ id: string; url: string }> {
   const token = await authStore.getToken();
   const form = new FormData();
   if (Platform.OS === "web") {
@@ -26,7 +26,7 @@ export async function uploadUri(uri: string, name: string, type: string): Promis
   } else {
     form.append("file", { uri, name, type } as any);
   }
-  const res = await fetch(`${BASE}/api/uploads`, {
+  const res = await fetch(`${BASE}/api/uploads?purpose=${purpose}`, {
     method: "POST",
     body: form,
     headers: { Authorization: token ? `Bearer ${token}` : "" },

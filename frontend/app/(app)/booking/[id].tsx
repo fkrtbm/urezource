@@ -12,7 +12,7 @@ import { api, authStore } from "@/src/api";
 import { toast } from "@/src/toast";
 import { Sheet } from "@/src/Sheet";
 import { confirmAction } from "@/src/safety";
-import { money, fmtSlot, fmtTime, ProtectionBadge, Timeline, TipPicker, DisputeSheet, MeetupSpotsSheet } from "@/src/booking-ui";
+import { money, fmtSlot, fmtTime, ProtectionBadge, Timeline, TipPicker, DisputeSheet, MeetupSpotsSheet, PhotoStrip } from "@/src/booking-ui";
 
 export default function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -151,6 +151,13 @@ export default function BookingDetail() {
         ) : null}
 
         <ProtectionBadge b={b} />
+        {b.dispute_photo_urls?.length ? (
+          <Card>
+            <Text style={styles.section}>Dispute photos</Text>
+            <Text style={styles.meta}>Only you, the other person in this booking and uRezource can see these.</Text>
+            <PhotoStrip urls={b.dispute_photo_urls} testID="booking-dispute-photos" />
+          </Card>
+        ) : null}
 
         <Card>
           <Text style={styles.section}>Progress</Text>

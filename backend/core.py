@@ -177,3 +177,43 @@ async def require_admin(user: dict = Depends(get_current_user)) -> dict:
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin only")
     return user
+
+
+# ---------------------------------------------------------------- private file links
+import hashlib as _hashlib  # noqa: E402
+import hmac as _hmac  # noqa: E402
+
+FILE_LINK_TTL = 3600
+
+
+def file_sig(file_id: str, exp: int) -> str:
+    return _hmac.new(JWT_SECRET.encode(), f"file:{file_id}:{exp}".encode(), _hashlib.sha256).hexdigest()[:40]
+
+
+def private_file_url(file_id: str) -> str:
+    """Short-lived signed link for a private upload (only handed to people allowed to see it)."""
+    exp = (int(time.time()) // FILE_LINK_TTL + 2) * FILE_LINK_TTL  # 1–2h, stable within the hour for caching
+    return f"/api/files/{file_id}?exp={exp}&sig={file_sig(file_id, exp)}"
+
+
+def valid_file_sig(file_id: str, exp: Optional[int], sig: Optional[str]) -> bool:
+    return bool(exp and sig and exp > time.time() and _hmac.compare_digest(file_sig(file_id, int(exp)), sig))
+
+
+def file_id_of(ref: str) -> str:
+    """Accepts an upload id, '/api/files/<id>' or a full URL and returns the id."""
+    ref = (ref or "").split("?")[0].rstrip("/")
+    return ref.rsplit("/", 1)[-1]
+
+
+async def make_files_private(refs: list, allowed_user_ids: list, owner_id: Optional[str] = None, purpose: Optional[str] = None) -> list:
+    """Mark referenced uploads private for the given people. Returns ids that exist (and belong to owner / have purpose when given).
+    New disputes pass purpose='dispute' so public images (avatars, listing photos) can't be hidden by attaching them."""
+    ids = []
+    for r in refs:
+        fid = file_id_of(str(r))
+        q = {"id": fid, **({"owner_id": owner_id} if owner_id else {}), **({"purpose": purpose} if purpose else {})}
+        res = await db.uploads.update_one(q, {"$set": {"private": True}, "$addToSet": {"allowed_user_ids": {"$each": allowed_user_ids}}})
+        if res.matched_count:
+            ids.append(fid)
+    return ids

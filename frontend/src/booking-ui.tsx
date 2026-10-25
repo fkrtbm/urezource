@@ -6,7 +6,20 @@ import { Sheet } from "./Sheet";
 import { Button, Chip } from "./ui";
 import { api } from "./api";
 import { toast } from "./toast";
+import { Image } from "expo-image";
+import { fileUrl } from "./uploads";
 
+/** Private dispute photos (signed, short-lived links from the server; only shown to the booking parties and admins). */
+export function PhotoStrip({ urls, testID }: { urls?: string[]; testID?: string }) {
+  if (!urls?.length) return null;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }} testID={testID}>
+      {urls.map((u, i) => (
+        <Image key={i} source={{ uri: fileUrl(u) }} style={{ width: 72, height: 72, borderRadius: 10, backgroundColor: theme.colors.surfaceTertiary }} contentFit="cover" testID={`${testID}-${i}`} />
+      ))}
+    </View>
+  );
+}
 export const money = (c: number) => (c === 0 ? "Free" : `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`);
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const fmtDay = (iso: string) => {

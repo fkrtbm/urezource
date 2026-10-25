@@ -12,11 +12,11 @@ from typing import Optional
 import stripe
 import fees
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.concurrency import run_in_threadpool
 
 from core import (
-    db, logger, now, as_utc, make_id, strip_id, get_current_user,
+    db, logger, now, as_utc, make_id, strip_id, get_current_user, private_file_url, make_files_private,
     PLATFORM_FEE_BPS, PUBLIC_APP_URL, STRIPE_CONFIGURED, STRIPE_WEBHOOK_SECRET,
 )
 from models import BookingIn, PayIn, TipIn, ProgressIn, DisputeIn
@@ -124,8 +124,8 @@ async def _mark_paid(bid: str, by: Optional[str], extra: Optional[dict] = None) 
     fields = {"payment_status": "paid", "payout_status": "held", "status": "confirmed",
               "paid_at": now(), "auto_release_at": auto, **(extra or {})}
     b = await _update(bid, fields, "paid", by)
-    if b.get("promo_code_id"):
-        await db.promo_codes.update_one({"id": b["promo_code_id"]}, {"$inc": {"uses": 1}})
+    from routes.promos import consume_hold
+    await consume_hold(b)
     await _notify(b["provider_id"], "Booking paid — funds held",
                   f"{b['customer_name']} paid for \"{b['listing_title']}\". uRezource holds the money until it's complete.", bid)
     await send_booking_receipt(bid)
@@ -133,6 +133,18 @@ async def _mark_paid(bid: str, by: Optional[str], extra: Optional[dict] = None) 
 
 
 # ---------------------------------------------------------------- money movement
+async def _void_checkout(b: dict) -> None:
+    """Unpaid booking ended: expire its Stripe session and free any held discount use."""
+    sid = b.get("stripe_checkout_session_id")
+    if sid and STRIPE_CONFIGURED:
+        try:
+            await run_in_threadpool(lambda: stripe.checkout.Session.expire(sid))
+        except stripe.error.StripeError:
+            pass
+    from routes.promos import release_hold
+    await release_hold(b["id"])
+
+
 async def release_funds(b: dict, by: str = "system", reason: str = "released") -> dict:
     """Pay the provider their share (price + tip). Idempotent via atomic claim."""
     claimed = await db.bookings.find_one_and_update(
@@ -375,6 +387,9 @@ async def get_booking(booking_id: str, user: dict = Depends(get_current_user)):
     b["hold_days"] = HOLD_DAYS
     if b.get("fee_model") == "v2" and user["id"] == b["provider_id"]:
         b["breakdown"] = fees.booking_breakdown(b)
+    if b.get("dispute_id"):
+        d = await db.disputes.find_one({"id": b["dispute_id"]}, {"_id": 0, "photos": 1})
+        b["dispute_photo_urls"] = [private_file_url(p) for p in (d or {}).get("photos", [])]
     return b
 
 
@@ -402,6 +417,8 @@ async def decline_booking(booking_id: str, user: dict = Depends(get_current_user
         await refund_funds(b, None, user["id"])
         await db.bookings.update_one({"id": booking_id}, {"$set": {"payout_status": "refunded"}})
     out = await _update(booking_id, {"status": "declined", "declined_at": now()}, "declined", user["id"])
+    if b.get("payment_status") == "unpaid":
+        await _void_checkout(b)
     await _notify(b["customer_id"], "Booking declined",
                   f"\"{b['listing_title']}\" was declined." + (" You've been fully refunded." if b.get("payment_status") == "paid" else ""), booking_id)
     return out
@@ -463,6 +480,8 @@ async def cancel_booking(booking_id: str, user: dict = Depends(get_current_user)
         await db.bookings.update_one({"id": booking_id}, {"$set": {"payout_status": "refunded"}})
         refunded = True
     out = await _update(booking_id, {"status": "cancelled", "cancelled_at": now(), "cancelled_by": user["id"]}, "cancelled", user["id"])
+    if b["payment_status"] == "unpaid":
+        await _void_checkout(b)
     other = b["customer_id"] if user["id"] == b["provider_id"] else b["provider_id"]
     await _notify(other, "Booking cancelled",
                   f"{user['display_name']} cancelled \"{b['listing_title']}\"." + (" Payment has been fully refunded." if refunded else ""), booking_id)
@@ -478,10 +497,11 @@ async def open_dispute(booking_id: str, body: DisputeIn, user: dict = Depends(ge
     await guard_text(user["id"], "dispute", body.note)
     if body.reason not in DISPUTE_REASONS:
         raise HTTPException(400, "Pick a reason")
+    photo_ids = await make_files_private(body.photos[:5], [b["customer_id"], b["provider_id"]], owner_id=user["id"], purpose="dispute")
     d = {"id": make_id(), "booking_id": booking_id, "listing_title": b["listing_title"],
          "customer_id": b["customer_id"], "customer_name": b["customer_name"],
          "provider_id": b["provider_id"], "provider_name": b["provider_name"],
-         "amount_cents": _total(b), "reason": body.reason, "note": body.note or "", "photos": body.photos[:5],
+         "amount_cents": _total(b), "reason": body.reason, "note": body.note or "", "photos": photo_ids,
          "status": "open", "created_at": now()}
     await db.disputes.insert_one(d)
     out = await _update(booking_id, {"dispute_open": True, "dispute_id": d["id"], "payout_status": "disputed"},
@@ -561,16 +581,52 @@ def _client() -> stripe.StripeClient:
     return stripe.StripeClient(stripe.api_key)
 
 
-def _onboarding_link(account_id: str, uid: str) -> str:
+LINK_TTL_MINUTES = 30
+
+
+async def _link_token(uid: str, kind: str) -> str:
+    """Secret, single-use, short-lived token for Stripe's refresh/return URLs (never the public user id)."""
+    import hashlib
+    import secrets
+    raw = secrets.token_urlsafe(32)
+    await db.connect_link_tokens.insert_one({"token_hash": hashlib.sha256(raw.encode()).hexdigest(), "user_id": uid, "kind": kind,
+                                             "expires_at": now() + timedelta(minutes=LINK_TTL_MINUTES), "used": False, "created_at": now()})
+    return raw
+
+
+async def _consume_link_token(raw: str, kind: str) -> Optional[str]:
+    import hashlib
+    if not raw:
+        return None
+    t = await db.connect_link_tokens.find_one_and_update(
+        {"token_hash": hashlib.sha256(raw.encode()).hexdigest(), "kind": kind, "used": False, "expires_at": {"$gt": now()}},
+        {"$set": {"used": True, "used_at": now()}})
+    return t["user_id"] if t else None
+
+
+def _expired_page() -> HTMLResponse:
+    return HTMLResponse(status_code=410, content=(
+        "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>Link expired</title></head>"
+        "<body style='font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#000;color:#fff;display:flex;align-items:center;"
+        "justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center'><div style='max-width:420px'>"
+        "<h1 style='font-size:22px'>This payout setup link has expired</h1>"
+        "<p style='color:#aaa;line-height:1.5'>For your security, payout links work once and only for a short time. "
+        "Open the uRezource app and go to <b>Profile → Set up payouts</b> to continue.</p>"
+        f"<a href='{PUBLIC_APP_URL}/(app)/(tabs)/profile' style='display:inline-block;margin-top:16px;padding:14px 22px;border-radius:12px;"
+        "background:#6B8E23;color:#fff;text-decoration:none;font-weight:700'>Open my profile</a></div></body></html>"))
+
+
+async def _onboarding_link(account_id: str, uid: str) -> str:
     """Accounts v2 onboarding link (recipient configuration = can receive transfers from uRezource)."""
-    link = _client().v2.core.account_links.create({
+    refresh_t, return_t = await _link_token(uid, "refresh"), await _link_token(uid, "return")
+    link = await run_in_threadpool(lambda: _client().v2.core.account_links.create({
         "account": account_id,
         "use_case": {"type": "account_onboarding", "account_onboarding": {
             "configurations": ["recipient"],
-            "refresh_url": f"{PUBLIC_APP_URL}/api/stripe/connect/refresh?uid={uid}",
-            "return_url": f"{PUBLIC_APP_URL}/api/stripe/connect/return?uid={uid}",
+            "refresh_url": f"{PUBLIC_APP_URL}/api/stripe/connect/refresh?t={refresh_t}",
+            "return_url": f"{PUBLIC_APP_URL}/api/stripe/connect/return?t={return_t}",
         }},
-    })
+    }))
     return link.url
 
 
@@ -604,7 +660,7 @@ async def connect_onboarding(user: dict = Depends(get_current_user)):
             }))
             account_id = account.id
             await db.users.update_one({"id": user["id"]}, {"$set": {"stripe_account_id": account_id, "stripe_accounts_v2": True}})
-        url = await run_in_threadpool(lambda: _onboarding_link(account_id, user["id"]))
+        url = await _onboarding_link(account_id, user["id"])
         return {"url": url, "stripe_account_id": account_id}
     except stripe.error.AuthenticationError:
         raise HTTPException(503, "Stripe API key is invalid.")
@@ -614,16 +670,22 @@ async def connect_onboarding(user: dict = Depends(get_current_user)):
 
 
 @router.get("/stripe/connect/refresh")
-async def connect_refresh(uid: str):
-    u = await db.users.find_one({"id": uid})
+async def connect_refresh(t: str = ""):
+    uid = await _consume_link_token(t, "refresh")
+    u = await db.users.find_one({"id": uid}) if uid else None
     if not u or not u.get("stripe_account_id"):
-        raise HTTPException(404)
-    url = await run_in_threadpool(lambda: _onboarding_link(u["stripe_account_id"], uid))
+        return _expired_page()
+    try:
+        url = await _onboarding_link(u["stripe_account_id"], uid)
+    except stripe.error.StripeError:
+        return _expired_page()
     return RedirectResponse(url)
 
 
 @router.get("/stripe/connect/return")
-async def connect_return(uid: str):
+async def connect_return(t: str = ""):
+    if not await _consume_link_token(t, "return"):
+        return _expired_page()
     return RedirectResponse(f"{PUBLIC_APP_URL}/(app)/(tabs)/profile?stripe=connected")
 
 
@@ -677,13 +739,20 @@ async def create_stripe_checkout(booking_id: str, body: PayIn = PayIn(), user: d
     items = [{"price_data": {"currency": cur, "product_data": {"name": name[:250]}, "unit_amount": amount + fee - disc["discount_cents"]}, "quantity": 1}]
     if tip:
         items.append({"price_data": {"currency": cur, "product_data": {"name": "Tip (100% to provider)"}, "unit_amount": tip}, "quantity": 1})
-    session = await run_in_threadpool(lambda: stripe.checkout.Session.create(
-        mode="payment", line_items=items,
-        success_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?paid=1",
-        cancel_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?cancelled=1",
-        metadata={"booking_id": booking_id, "kind": "booking", "tip_cents": str(tip), "discount_cents": str(disc["discount_cents"])},
-        payment_intent_data={"transfer_group": f"BOOKING_{booking_id}", "metadata": {"booking_id": booking_id}},
-    ))
+    try:
+        session = await run_in_threadpool(lambda: stripe.checkout.Session.create(
+            mode="payment", line_items=items,
+            success_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?paid=1",
+            cancel_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?cancelled=1",
+            metadata={"booking_id": booking_id, "kind": "booking", "tip_cents": str(tip), "discount_cents": str(disc["discount_cents"])},
+            payment_intent_data={"transfer_group": f"BOOKING_{booking_id}", "metadata": {"booking_id": booking_id}},
+        ))
+    except stripe.error.StripeError as e:
+        from routes.promos import release_hold
+        await release_hold(booking_id)  # don't lock a limited code's use if checkout never opened
+        await db.bookings.update_one({"id": booking_id}, {"$set": {"discount_cents": 0, "discount_source": None, "discount_label": "",
+                                                                   "promo_code": None, "promo_code_id": None}})
+        raise HTTPException(502, f"Couldn't start checkout: {e.user_message or 'please try again'}")
     await db.bookings.update_one({"id": booking_id}, {"$set": {"stripe_checkout_session_id": session.id}})
     return {"url": session.url, "session_id": session.id}
 

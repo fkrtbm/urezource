@@ -1,0 +1,37 @@
+{
+  "summary": "Retest of the iteration-14 follow-up fixes (#2-#6) plus regression. New suite tests/test_iteration15_promo_fixes.py: 8/8 passed. It fakes Stripe inside the test process and covers the reasons _acquire returns, the dispute upload purpose filter and the admin held count. Regression (12, 12b, 13, 14, 15, run with -n0): 99/99 passed. UI on a 390x844 viewport: admin promo row shows the 'promo-held-{CODE}' tag reading '1 in open checkout' only when held>0. The 'promo-once-toggle' button is 158x48 and switches on and off. Saving limits in edit mode keeps once_per_user and adds the '1 per student' tag. No new bugs found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/bookings/{id}/checkout", "issue": "When Stripe fails, the hold is released and a 502 returned. But the booking doc still has discount_cents, discount_source, promo_code and promo_code_id from apply_discount. Nothing is charged, and the next checkout recomputes these fields, so this is only a stale display/data issue. Consider resetting them in the StripeError branch (bookings.py:750-753)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin > Promo codes", "issues": ["Cosmetic: at 390px wide the active label '✓ Once per student' wraps to 2 lines inside the 48px pill. It is still readable and tappable."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration15_promo_fixes.py",
+    "/app/backend/tests/seed_iter15_ui.py",
+    "/app/test_reports/pytest/pytest_iteration15.xml"
+  ],
+  "action_items": [
+    "Optional: in create_stripe_checkout's StripeError branch, also clear the booking's discount_* and promo_code* fields, so the booking doesn't show a discount whose hold has been released.",
+    "Test hygiene: the tests/test_iteration13_promos_discounts.py cleanup doesn't delete discount_holds, so every run leaves orphan 'used' holds whose bookings, users and promos no longer exist. I removed 2 of them by hand. Add discount_holds cleanup to that suite."
+  ],
+  "critical_code_review_comments": [
+    "promos._acquire checks max_uses first and then the ukey. If the ukey insert fails it gives back the held increment. Order and rollback are correct, and both reasons are covered by tests.",
+    "core.make_files_private now filters on owner_id and purpose='dispute'. A user's public, chat or other users' uploads are skipped and their visibility is unchanged."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration15_promo_fixes.py", "/app/backend/tests/seed_iter15_ui.py"],
+  "success_rate": {"backend": "100% (8/8 new, 99/99 incl. regression)", "frontend": "100% (held tag, once toggle size/toggle, edit save)"},
+  "seed_data_creation": "TESTHELD15 promo plus one discount_holds doc, created by seed_iter15_ui.py for the UI test. Removed with the 'clean' arg. All TEST promos, users, bookings and holds are cleaned up. WELCOME15 and FIVEOFF are unlimited with 0 uses, and discount_holds has 0 docs.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run suites with -n0: xdist causes slot collisions ('That slot was just booked'). Export EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env. test_iteration15 imports helpers from test_iteration14 (in_proc, _signup, _book, _promo, _upload). To fake Stripe in-process, patch bk._require_stripe, bk._account_state, stripe.checkout.Session.create and stripe.checkout.Session.expire. Admin promos UI is at /(app)/admin.",
+  "rca_of_issue": ""
+}

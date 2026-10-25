@@ -6,7 +6,7 @@ import { Card, Chip } from "./ui";
 import { api } from "./api";
 import { toast } from "./toast";
 import { confirmAction } from "./safety";
-import { money, fmtTime } from "./booking-ui";
+import { money, fmtTime, PhotoStrip } from "./booking-ui";
 
 function Btn({ label, onPress, tone = "brand", testID, disabled }: { label: string; onPress: () => void; tone?: "brand" | "danger" | "plain"; testID?: string; disabled?: boolean }) {
   const bg = tone === "brand" ? theme.colors.brandPrimary : theme.colors.surfaceTertiary;
@@ -84,6 +84,7 @@ export function AdminDisputes({ onChange }: { onChange?: () => void }) {
           <Text style={styles.title}>{d.listing_title} · {money(d.amount_cents)}</Text>
           <Text style={styles.meta}>{d.customer_name} vs {d.provider_name} · {fmtTime(d.created_at)}</Text>
           {d.note ? <Text style={styles.meta}>“{d.note}”</Text> : null}
+          <PhotoStrip urls={d.photo_urls} testID={`dispute-photos-${d.id}`} />
           <View style={styles.row}>
             <Btn label="Release" onPress={() => resolve(d, "release")} disabled={busy === d.id} testID={`dispute-release-${d.id}`} />
             <Btn label="Full refund" tone="danger" onPress={() => resolve(d, "refund_full")} disabled={busy === d.id} testID={`dispute-refund-${d.id}`} />

@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from core import db, now, require_admin
+from core import db, now, require_admin, private_file_url
 from models import DisputeResolveIn, ReportActionIn, MeetupSpotIn
 from services import create_notification
 from trust import meetup_spots, add_spot
@@ -85,7 +85,10 @@ async def unsuspend(user_id: str, admin: dict = Depends(require_admin)):
 @router.get("/disputes")
 async def list_disputes(status: str = "open", admin: dict = Depends(require_admin)):
     q = {} if status == "all" else {"status": status}
-    return await db.disputes.find(q, {"_id": 0}).sort("created_at", -1).to_list(200)
+    rows = await db.disputes.find(q, {"_id": 0}).sort("created_at", -1).to_list(200)
+    for d in rows:
+        d["photo_urls"] = [private_file_url(p) for p in d.get("photos", [])]
+    return rows
 
 
 @router.post("/disputes/{dispute_id}/resolve")

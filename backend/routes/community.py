@@ -4,11 +4,12 @@ from __future__ import annotations
 import random
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
 from fastapi.responses import Response
 from fastapi.concurrency import run_in_threadpool
 
-from core import db, logger, now, as_utc, make_id, strip_id, public_user, get_current_user, safe_regex, APP_NAME
+from core import db, logger, now, as_utc, make_id, strip_id, public_user, get_current_user, get_optional_user, safe_regex, APP_NAME, private_file_url, valid_file_sig
 from routes.guides import public_guide
 from institutions_seed import PROVINCES
 from models import SupportIn, RegisterPushIn, SendCodeIn, VerifyCodeIn, AIRequestIn
@@ -187,7 +188,10 @@ async def confirm_school_code(body: VerifyCodeIn, user: dict = Depends(get_curre
 
 # ---------------------------------------------------------------- uploads
 @router.post("/uploads")
-async def upload_file(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+async def upload_file(file: UploadFile = File(...), purpose: str = Query("public"), user: dict = Depends(get_current_user)):
+    """purpose=dispute|chat uploads are private from the start (only the uploader, then the booking/chat parties, and admins)."""
+    if purpose not in ("public", "dispute", "chat"):
+        raise HTTPException(400, "Unknown upload purpose")
     contents = await file.read()
     if len(contents) > 10 * 1024 * 1024:
         raise HTTPException(413, "File too large (max 10MB)")
@@ -205,22 +209,29 @@ async def upload_file(file: UploadFile = File(...), user: dict = Depends(get_cur
         "id": file_id, "owner_id": user["id"], "storage_path": result["path"],
         "content_type": file.content_type or "application/octet-stream",
         "size": result.get("size", len(contents)), "created_at": now(),
+        "private": purpose != "public", "purpose": purpose, "allowed_user_ids": [user["id"]],
     })
-    return {"id": file_id, "url": f"/api/files/{file_id}"}
+    return {"id": file_id, "url": private_file_url(file_id) if purpose != "public" else f"/api/files/{file_id}"}
 
 
 @router.get("/files/{file_id}")
-async def get_file(file_id: str):
+async def get_file(file_id: str, exp: Optional[int] = None, sig: Optional[str] = None,
+                   viewer: Optional[dict] = Depends(get_optional_user)):
     upload = await db.uploads.find_one({"id": file_id})
     if not upload:
         raise HTTPException(404, "File not found")
+    private = bool(upload.get("private"))
+    if private and not valid_file_sig(file_id, exp, sig):
+        allowed = viewer and (viewer.get("role") == "admin" or viewer["id"] in (upload.get("allowed_user_ids") or []))
+        if not allowed:
+            raise HTTPException(404, "File not found")  # never confirm a private file exists
     try:
         content, ctype = await run_in_threadpool(get_object_sync, upload["storage_path"])
     except Exception as e:
         logger.error(f"file fetch failed: {e}")
         raise HTTPException(502, "Fetch failed")
     return Response(content=content, media_type=upload.get("content_type") or ctype,
-                    headers={"Cache-Control": "public, max-age=86400"})
+                    headers={"Cache-Control": "private, max-age=3600" if private else "public, max-age=86400"})
 
 
 # ---------------------------------------------------------------- AI request matching

@@ -1,0 +1,42 @@
+{
+  "summary": "Tested the 'Security Fixes & Promo Code Limits' plan on both backend and frontend. New suite tests/test_iteration14_security_promo_limits.py: 31/31 pass. It covers: Stripe connect refresh/return links (?uid / bad / missing / expired / wrong-kind token -> 410 HTML page with no Location header; a valid hashed return token redirects once to /(app)/(tabs)/profile?stripe=connected and a second use -> 410; a refresh token for a user with no Stripe account -> 410; onboarding without auth -> 401). Private uploads for purpose=dispute and purpose=chat: anonymous 404, other user 404, uploader 200, admin 200, signed link 200, tampered sig 404, past exp with a valid sig 404. Public uploads are 200 for anonymous users and an unknown purpose -> 400. Dispute photos: only the disputer's own uploads are attached (Liam's photo is ignored and stays public); the provider gets 200 and others 404; GET booking shows dispute_photo_urls (signed) to both parties; the admin /disputes photo_urls work. Startup migration (seed.ensure_indexes) makes old dispute photos private. Promo admin: create with all limits; PATCH clear / expires / active; status values active/off/expired/used_up; 400 for bad limits; 404 for unknown id; 400 for empty patch; 403 for non-admin. Discount validation messages are exact: expired, min $30.00, reached its limit (held), already used (refunded paid booking still counts), unknown/off 404. Holds tested in-process: max_uses=1 blocks a second checkout; re-checkout keeps a single hold; _void_checkout releases; lazy expiry releases; consume -> uses+1 held-1 with the hold marked used; refund doesn't decrement; HTTP cancel and provider decline release holds. Races: concurrent first-booking checkouts give exactly one $5; concurrent once-per-user gives one ok and one 409; two students racing for the last use give one ok and one 409; an expired first-booking hold frees the discount. Regression: 12 + 12b + 13 + 14 = 91/91 pass (-n0). Frontend (390x844): admin Promo codes card creates a code with expires/max uses/min/once (row shows '0 / 100 used', 'Expires Jun 30, 2099', '1 per student', 'Min $20.00'). Edit loads values into promo-editing with 'Save limits'; clearing fields and setting a past date makes the code show Expired; the toggle makes it 'Turned off'; a bad date format gives a toast. Seeded codes show Expired / Active / 'Used up 1 / 1 used'; WELCOME15/FIVEOFF show Active with '0 used'. Pay sheet promo-error shows the exact messages (expired, needs $30.00, reached its limit, isn't valid); WELCOME15 applies -$3.75. booking-dispute-photos and admin dispute-photos-{id} render, and the signed image fetch returns 200. The expired payout page renders well on mobile. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "routes/promos.py apply_discount (line ~181)", "issue": "Some codes have both once_per_user and max_uses. If _acquire fails because the last use was taken in a race, the error says 'You've already used this code' instead of 'This code has reached its limit'. This only happens in a race, because _promo_problem catches it first in the normal case."},
+      {"endpoint": "POST /api/bookings/{id}/checkout", "issue": "apply_discount holds a use before stripe.checkout.Session.create. If Session.create raises, the hold stays for 24h (it is released on the next re-checkout or cancel). This could lock the last use of a max_uses code until the hold expires. Consider calling release_hold on Stripe failure."},
+      {"endpoint": "core.make_files_private via POST /bookings/{id}/dispute", "issue": "A disputer can pass their own PUBLIC upload ids (avatar or listing photos) as dispute photos, and those files then become private. This would break their own public listing images or avatar. Consider only accepting uploads with purpose='dispute'."},
+      {"endpoint": "tests/test_iteration13_promos_discounts.py cleanup", "issue": "Iteration 13 cleanup doesn't delete discount_holds. Its mark-paid test leaves an orphan 'used' hold behind after every run. I removed the orphans manually."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Report a problem (dispute sheet)", "issue": "src/booking-ui.tsx DisputeSheet only sends {reason, note}. There is no photo picker that uploads with purpose='dispute', so users can't attach dispute photos from the app. The booking-dispute-photos and admin dispute-photos views only show photos submitted through the API.", "affected_testIDs": ["dispute-sheet", "dispute-submit"]}
+    ],
+    "design_issues": [
+      {"screen": "Admin > Promo codes", "issues": ["The promo-once-toggle Chip is 36px tall, below the 44px touch target (src/ui.tsx chip height 36).", "Held (in-checkout) uses aren't shown. A max_uses=1 code with one open checkout shows 'Active · 0 / 1 used', but nobody else can use it. Consider adding a '1 in checkout' tag (the API already returns held)."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration14_security_promo_limits.py", "/app/backend/tests/seed_iter14_ui.py", "/app/test_reports/pytest/pytest_iter14.xml", "/app/test_reports/pytest/pytest_iter14_all.xml"],
+  "action_items": [
+    "Optional: add a photo picker to the dispute sheet that uses uploadUri(..., 'dispute') and sends photos:[url] in the POST /dispute call.",
+    "Optional: in apply_discount, return 'This code has reached its limit' when the max_uses conditional update fails, even for once_per_user codes.",
+    "Optional: call release_hold when the Stripe Session.create call fails in create_stripe_checkout.",
+    "Optional: in open_dispute, only privatize uploads with purpose in (dispute, chat), so public listing photos and avatars can't be made private by accident.",
+    "Optional: show the held count in the admin promo row, and raise the Chip height to 44."
+  ],
+  "critical_code_review_comments": [
+    "Connect tokens: secrets.token_urlsafe(32), sha256 stored, 30min TTL, single use via an atomic find_one_and_update. Good. A new refresh link issues new tokens but doesn't invalidate older unused ones (each is still single-use and short-lived, so this is acceptable).",
+    "File signatures: HMAC-SHA256 with JWT_SECRET truncated to 160 bits, exp 1-2h, compare_digest. Good. Anyone holding a signed link can view the file until exp (by design).",
+    "Payment idempotency: _mark_paid is guarded by the unpaid->processing claim in sync-payment and the webhook, so consume_hold can't double-count uses.",
+    "The unique ukey index on discount_holds (first:<uid>, once:<pid>:<uid>) plus the conditional $expr increment correctly serialize concurrent claims (verified with asyncio.gather races)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration14_security_promo_limits.py (new)", "/app/backend/tests/seed_iter14_ui.py (new)"],
+  "success_rate": {"backend": "100% (31/31 new, 91/91 incl. regression)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "seed_iter14_ui.py creates test_it14ui@example.com with 2 bookings, a private dispute photo and TESTEXP/TESTMIN/TESTFULL codes. I already ran it with 'clean'. All TEST promos, holds, link tokens and test users were removed. WELCOME15/FIVEOFF are unchanged (active, 0 uses, no limits).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && EXPO_PUBLIC_BACKEND_URL=<from frontend/.env> pytest -n0 tests/test_iteration12_revenue_profiles.py tests/test_iteration12b_refund_tz_fixes.py tests/test_iteration13_promos_discounts.py tests/test_iteration14_security_promo_limits.py. STRIPE_CONFIGURED is true, so /pay returns 410 and checkout needs an onboarded provider (none exists). That's why hold tests call routes.promos in-process. The discount endpoint is rate limited to 20/min/IP. For the UI, run python tests/seed_iter14_ui.py (and 'clean' afterwards). A splash 'uR' overlay shows briefly after a full page reload, so wait ~4s before screenshots."
+}

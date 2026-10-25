@@ -63,6 +63,16 @@ async def ensure_indexes() -> None:
     await db.favorites.create_index([("user_id", 1), ("listing_id", 1)], unique=True)
     await db.guide_bookmarks.create_index([("user_id", 1), ("guide_id", 1)], unique=True)
     await db.guides.create_index([("status", 1), ("tags", 1)])
+    # Security: payout link tokens, private dispute photos, promo holds
+    await db.connect_link_tokens.create_index("token_hash", unique=True)
+    await db.connect_link_tokens.create_index("expires_at", expireAfterSeconds=86400)
+    await db.promo_codes.create_index("code", unique=True)
+    await db.discount_holds.create_index("booking_id", unique=True)
+    await db.discount_holds.create_index("ukey", unique=True, sparse=True)
+    from core import make_files_private
+    async for d in db.disputes.find({"photos.0": {"$exists": True}}, {"_id": 0, "photos": 1, "customer_id": 1, "provider_id": 1}):
+        await make_files_private(d["photos"], [d["customer_id"], d["provider_id"]])
+    await db.uploads.update_many({"purpose": {"$in": ["dispute", "chat"]}}, {"$set": {"private": True}})
 
 
 async def seed() -> None:

@@ -107,3 +107,8 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Automatic $5 first-booking discount + admin promo codes (percent / fixed), best single discount wins, capped at uRezource's cut (routes/promos.py). Provider pay never changes. Old checkout sessions are expired on re-checkout; charged discount read from session metadata.
 - Admin: Promo codes card (src/AdminPromos.tsx), Revenue shows discounts. Receipt email shows discount.
 - Tests: tests/test_iteration13_promos_discounts.py (60 pass with iteration 12 suites, -n0).
+
+## Iteration 14 — Security fixes + promo limits
+- Stripe Connect refresh/return URLs use secret single-use 30-min tokens (db.connect_link_tokens); expired → friendly 410 page. No uid in URLs.
+- Private uploads: dispute photos (and purpose=dispute|chat uploads) only via signed short-lived links (core.private_file_url) or Bearer of allowed user/admin; others 404. Existing dispute photos migrated at startup. Public images unchanged. (No chat attachments exist in the app yet.)
+- Promo limits: expires_on (Toronto end of day), max_uses, once_per_user, min_amount_cents; uses counted when paid, never returned; open checkouts hold a use (db.discount_holds, unique booking_id + sparse unique ukey for first-booking/once-per-student) released on re-checkout/cancel/decline/24h expiry. Admin edit limits + status/tags.
