@@ -11,7 +11,9 @@ import { api, authStore } from "@/src/api";
 import { promptForPushAfterAction } from "@/src/push";
 import { Avatar } from "@/src/Avatars";
 import { toast } from "@/src/toast";
-import { ReportSheet } from "@/src/safety";
+import { ReportSheet, confirmAction } from "@/src/safety";
+import * as Haptics from "expo-haptics";
+import { Linking } from "react-native";
 import { ReplyBadge } from "@/src/market-ui";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(0)}`;
@@ -24,11 +26,13 @@ export default function PublicProfile() {
   const [err, setErr] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [fav, setFav] = useState(false);
 
   useEffect(() => {
     authStore.getUser().then(setMe);
     api(`/users/${id}`).then(setP).catch((e) => setErr(e.message));
     api(`/blocks/status/${id}`).then((r) => setBlocked(r.blocked)).catch(() => {});
+    api(`/favorites/providers/${id}`).then((r) => setFav(r.favorite)).catch(() => {});
   }, [id]);
 
   const message = async () => {
@@ -55,6 +59,23 @@ export default function PublicProfile() {
           </View>
           {p.institution_name ? <Text style={styles.inst}>{p.institution_name}</Text> : null}
           {p.bio ? <Text style={styles.bio}>{p.bio}</Text> : null}
+          {p.offer ? <Text style={styles.bio} testID="profile-offer"><Text style={{ fontWeight: "800" }}>What I offer: </Text>{p.offer}</Text> : null}
+          {p.skills?.length ? <Text style={[styles.since, { textTransform: "none" }]} testID="profile-skills">{p.skills.join(" · ")}</Text> : null}
+          {p.website ? (
+            <Pressable testID="profile-website" onPress={() => confirmAction("You're leaving uRezource", p.website, "Open", () => Linking.openURL(p.website))}>
+              <Text style={[styles.since, { color: theme.colors.brandPrimary, textDecorationLine: "underline", textTransform: "none" }]}>{p.website.replace("https://", "")}</Text>
+            </Pressable>
+          ) : null}
+          {p.favorites_count ? <Text style={[styles.since, { textTransform: "none" }]} testID="profile-fav-count">♥ {p.favorites_count} student{p.favorites_count > 1 ? "s" : ""} favourited</Text> : null}
+          {!isMe && (
+            <Pressable testID="profile-favorite-btn" style={styles.reportRow} onPress={async () => {
+              try { const r = await api(`/favorites/providers/${id}`, { method: "POST" }); setFav(r.favorite);
+                setP((cur: any) => ({ ...cur, favorites_count: Math.max(0, (cur.favorites_count || 0) + (r.favorite ? 1 : -1)) })); Haptics.selectionAsync().catch(() => {}); } catch (e: any) { toast.error(e.message); }
+            }}>
+              <Ionicons name={fav ? "heart" : "heart-outline"} size={18} color={theme.colors.error} />
+              <Text style={styles.reportText}>{fav ? "Favourited" : "Favourite this Rezourcer"}</Text>
+            </Pressable>
+          )}
           <Text style={styles.since}>Member since {dayjs(p.created_at).format("MMM YYYY")} · {p.role_mode}</Text>
           {!isMe && !blocked && <Button title="Message" variant="outline" onPress={message} style={{ marginTop: theme.spacing.sm, alignSelf: "stretch" }} testID="profile-message-btn" />}
           {!isMe && (blocked ? (

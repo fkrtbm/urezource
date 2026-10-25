@@ -98,3 +98,46 @@ async def add_spot(institution_id: str, name: str, description: str, admin_id: s
     await db.meetup_spots.insert_one(doc)
     doc.pop("_id", None)
     return doc
+
+
+# ---------------------------------------------------------------- offensive content guard
+from fastapi import HTTPException  # noqa: E402
+
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i"})
+_SLURS = re.compile(
+    r"\b(n[i1!]gg(a|er|ah?)s?|f[a@]gg?(ot|it)s?|f[a@]g|k[i1]ke|sp[i1]c|ch[i1]nk|wetback|tr[a@]nny|retard(ed)?|"
+    r"coon|gook|raghead|towelhead|beaner|dyke|cunt|whore|slut|kill\s+yourself|kys|heil\s+hitler|white\s+power)\b", re.I)
+_BLOCKED_DOMAINS = ("pornhub.", "xvideos.", "xnxx.", "onlyfans.", "bit.ly", "tinyurl.", "grabify.", "iplogger.", "2no.co")
+OFFENSIVE_MSG = "Please remove offensive language to save."
+
+
+def is_offensive(text: str) -> bool:
+    t = (text or "")[:6000]
+    return bool(_SLURS.search(t) or _SLURS.search(t.translate(_LEET)))
+
+
+async def _strike(user_id: str, field: str) -> None:
+    await db.content_strikes.insert_one({"user_id": user_id, "field": field, "created_at": now()})
+    since = now() - timedelta(days=30)
+    if await db.content_strikes.count_documents({"user_id": user_id, "created_at": {"$gte": since}}) >= 3:
+        await db.users.update_one({"id": user_id, "flagged": {"$ne": True}},
+                                  {"$set": {"flagged": True, "flagged_at": now(), "flag_reason": "offensive_content"}})
+
+
+async def guard_text(user_id: str, field: str, *texts: str | None) -> None:
+    """Reject clearly offensive content (400) and count a strike toward auto-flagging."""
+    if any(is_offensive(t or "") for t in texts):
+        await _strike(user_id, field)
+        raise HTTPException(400, OFFENSIVE_MSG)
+
+
+def clean_website(url: str) -> str:
+    u = (url or "").strip()
+    if not u:
+        return ""
+    if not re.match(r"^https://[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/[^\s]*)?$", u) or len(u) > 200:
+        raise HTTPException(400, "Website must be a valid https:// link")
+    host = u.split("/")[2].lower()
+    if any(b in host for b in _BLOCKED_DOMAINS):
+        raise HTTPException(400, "That website can't be added to uRezource profiles")
+    return u

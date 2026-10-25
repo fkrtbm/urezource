@@ -5,7 +5,28 @@ from core import db, pw, now, make_id
 from institutions_seed import CANADIAN_INSTITUTIONS, CATEGORIES
 
 
+async def scan_existing_content() -> None:
+    """One-time scan: queue offensive names/bios/reviews for admin review (never deletes)."""
+    from trust import is_offensive
+    from core import now, make_id
+    if await db.meta.find_one({"id": "offensive_scan_v1"}):
+        return
+    async for u in db.users.find({}, {"_id": 0, "id": 1, "display_name": 1, "bio": 1}):
+        if is_offensive(f"{u.get('display_name', '')} {u.get('bio', '')}"):
+            await db.reports.insert_one({"id": make_id(), "reporter_id": "system", "reporter_name": "Auto-scan", "target_type": "user",
+                                         "target_id": u["id"], "reason": "offensive_content", "subject_user_id": u["id"],
+                                         "target_label": u.get("display_name", ""), "status": "open", "created_at": now()})
+    async for r in db.reviews.find({}, {"_id": 0, "id": 1, "comment": 1, "reviewer_id": 1}):
+        if is_offensive(r.get("comment", "")):
+            await db.reports.insert_one({"id": make_id(), "reporter_id": "system", "reporter_name": "Auto-scan", "target_type": "review",
+                                         "target_id": r["id"], "reason": "offensive_content", "subject_user_id": r.get("reviewer_id"),
+                                         "target_label": r.get("comment", "")[:160], "status": "open", "created_at": now()})
+    await db.meta.insert_one({"id": "offensive_scan_v1", "at": now()})
+
+
 async def ensure_indexes() -> None:
+    await scan_existing_content()
+    await db.favorite_providers.create_index([("user_id", 1), ("provider_id", 1)], unique=True)
     await db.offers.create_index([("listing_id", 1), ("buyer_id", 1), ("status", 1)])
     await db.saved_searches.create_index([("user_id", 1)])
     await db.blocks.create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)

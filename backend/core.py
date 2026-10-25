@@ -101,7 +101,8 @@ def public_user(u: dict) -> dict:
     """Fields of a user that are safe to show to other users."""
     return {
         "id": u["id"], "display_name": u["display_name"], "avatar_url": u.get("avatar_url"),
-        "bio": u.get("bio", ""), "institution_id": u.get("institution_id"),
+        "bio": u.get("bio", ""), "offer": u.get("offer", ""), "skills": u.get("skills") or [], "website": u.get("website", ""),
+        "favorites_count": int(u.get("favorites_count", 0)), "institution_id": u.get("institution_id"),
         "institution_name": u.get("institution_name"), "verified_school": bool(u.get("verified_school")),
         "role_mode": u.get("role_mode"), "created_at": u.get("created_at"),
     }

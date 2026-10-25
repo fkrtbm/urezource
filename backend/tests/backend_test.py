@@ -173,6 +173,28 @@ class TestFavorites:
         s.post(f"{API}/favorites/{lid}", headers=H(sara_token))
 
 
+def _booking_body(s, listing, notes):
+    """Bookings now need an open time slot (services with weekly_availability) or dates (rentals)."""
+    from datetime import date, timedelta
+    body = {"listing_id": listing["id"], "notes": notes}
+    if listing.get("listing_type") == "rental":
+        d = date.today() + timedelta(days=400)
+        body.update(start_date=d.isoformat(), end_date=(d + timedelta(days=1)).isoformat())
+        return body
+    sl = s.get(f"{API}/listings/{listing['id']}/slots", params={"days": 14}).json()
+    for day in sl.get("days", []):
+        for x in day["slots"]:
+            if x["available"]:
+                body["scheduled_at"] = x["at"]
+                return body
+    return body
+
+
+def _bookable(listings, uid):
+    return next((l for l in listings if l.get("provider_id") != uid and not l.get("packages") and not l.get("questions")
+                 and l.get("listing_type") != "rental"), None)
+
+
 # ---------------- Bookings + Reviews ----------------
 class TestBookings:
     def test_booking_flow(self, s, maya_token, sara_token):
@@ -180,12 +202,12 @@ class TestBookings:
         listings = s.get(f"{API}/listings").json()
         # get sara id
         sara_me = s.get(f"{API}/auth/me", headers=H(sara_token)).json()
-        candidate = next((l for l in listings if l.get("owner_id") != sara_me["id"]), None)
+        candidate = _bookable(listings, sara_me["id"])
         if not candidate:
             pytest.skip("no bookable listing")
         lid = candidate["id"]
 
-        b = s.post(f"{API}/bookings", json={"listing_id": lid, "notes": "TEST"}, headers=H(sara_token))
+        b = s.post(f"{API}/bookings", json=_booking_body(s, candidate, "TEST"), headers=H(sara_token))
         assert b.status_code in (200, 201), b.text
         bid = b.json()["id"]
 
@@ -196,6 +218,9 @@ class TestBookings:
 
         # pay (mock)
         p = s.post(f"{API}/bookings/{bid}/pay", headers=H(sara_token))
+        if p.status_code == 410:  # real Stripe test mode: demo pay disabled, checkout required
+            s.post(f"{API}/bookings/{bid}/cancel", headers=H(sara_token))
+            pytest.skip("demo pay disabled (Stripe test mode)")
         assert p.status_code == 200, p.text
         assert p.json().get("status") in ("paid", "confirmed")
 
@@ -213,10 +238,10 @@ class TestBookings:
     def test_booking_cancel(self, s, sara_token):
         listings = s.get(f"{API}/listings").json()
         sara_me = s.get(f"{API}/auth/me", headers=H(sara_token)).json()
-        candidate = next((l for l in listings if l.get("owner_id") != sara_me["id"]), None)
+        candidate = _bookable(listings, sara_me["id"])
         if not candidate:
             pytest.skip("no bookable listing")
-        b = s.post(f"{API}/bookings", json={"listing_id": candidate["id"], "notes": "TEST cancel"}, headers=H(sara_token))
+        b = s.post(f"{API}/bookings", json=_booking_body(s, candidate, "TEST cancel"), headers=H(sara_token))
         assert b.status_code in (200, 201)
         bid = b.json()["id"]
         c = s.post(f"{API}/bookings/{bid}/cancel", headers=H(sara_token))

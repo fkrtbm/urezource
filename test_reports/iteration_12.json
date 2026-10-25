@@ -1,0 +1,46 @@
+{
+  "summary": "Retested the iteration_11 fixes for Revenue & Provider Profiles Phase 1. Backend: the regression suite tests/test_iteration12_revenue_profiles.py passed 27/27. A new suite tests/test_iteration12b_refund_tz_fixes.py passed 12/12. It covers: refund-aware booking_breakdown; refund_funds adding up refunded_cents over 2 partial refunds and then a full refund (partially_refunded -> refunded); /admin/revenue today/month/all_time counting the cut on the kept amount (870c expected and seen); the CSV month filter using America/Toronto time (2025-12-01T03:00Z goes in 2025-11 with a -05:00 offset); slots for today and the cutoff using Toronto time; a slot 1h ahead in Toronto can be booked (200); a past Toronto slot is rejected (400). Frontend (375x667): the admin CSV export triggers a real browser download (urezource-revenue-2026-10.csv) with no 'Share not supported' error. A seeded $1 booking shows Net revenue as -$0.02. Favourite-provider listing rows are 44px high and open the listing. favorites-error shows when the API returns 500. In edit-profile, a skill typed without pressing Enter is saved (checked via /auth/me) and the screen goes back to the profile. The earnings 'How fees work' link is 44px high and goes to /fees. Maya's public profile has 4 listings and no TEST_ ones (the 59 TEST_ listings left in the DB are all removed/deleted). No deprecated Expo packages were found in the files reviewed. The remaining items below are small inconsistencies, not regressions.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/admin/disputes/{id}/resolve (refund_partial)", "issue": "The payout override is calculated with fees.breakdown(amount, FULL tip, amount - this_refund) instead of fees.booking_breakdown() on the booking re-read after the refund. When a partial refund is larger than the price and eats into the tip, the tip is not reduced. Example: price $10, tip $5, refund $12. The provider override is 478c, but the refund-aware share is 281c, so the provider is overpaid. The Stripe transfer may also exceed what is left of the charge. This path also ignores any earlier refunded_cents. Reference: /app/backend/routes/admin.py:113-116"},
+      {"endpoint": "GET /api/earnings", "issue": "The per-row 'breakdown' in recent activity uses fees.breakdown(amount, tip) and ignores refunds. For partially_refunded rows it shows the cut/net before the refund, while share_cents (from _provider_share) is refund-aware. Reference: /app/backend/routes/bookings.py:~344"}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminRevenue CSV export", "issue": "The export month comes from new Date().toISOString() (UTC). The backend now filters by America/Toronto month, so on the evening of the last day of a month (Toronto) the button exports the next, empty month. Reference: /app/frontend/src/AdminSafety.tsx:26", "testID": "revenue-export", "priority": "low"},
+      {"component": "AdminRevenue CSV export (web)", "issue": "The <a download> element is not added to document.body, and revokeObjectURL is called right after click(). This works in Chromium (verified), but Firefox and older Safari can fail. Suggest appending/removing the anchor and revoking inside setTimeout. Reference: /app/frontend/src/AdminSafety.tsx:31-34", "testID": "revenue-export", "priority": "low"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "favorite-providers", "issues": ["The error state (favorites-error) has no Retry button. The user has to leave the screen and come back."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration12_revenue_profiles.py",
+    "/app/backend/tests/test_iteration12b_refund_tz_fixes.py",
+    "/app/backend/tests/seed_neg_rev.py",
+    "/app/test_reports/pytest/iteration12_regression.xml",
+    "/app/test_reports/pytest/iteration12b.xml"
+  ],
+  "action_items": [
+    "admin.py resolve_dispute refund_partial: after refund_funds, re-read the booking and set override = fees.booking_breakdown(b)['net_cents'] (or just drop the override, since _provider_share is already refund-aware)",
+    "GET /earnings recent[].breakdown: use fees.booking_breakdown(b) so refunded rows show correct numbers",
+    "AdminSafety exportCsv: work out the month in America/Toronto (e.g. Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit'})), append the anchor to the body, and revoke the URL with a delay",
+    "Optional: add a Retry button to favorites-error; clean the leftover 'TEST bio 428e08' from sara's seed profile"
+  ],
+  "critical_code_review_comments": [
+    "fees.booking_breakdown applies refunds to the price first, then the tip, and is used consistently by _provider_share, /admin/revenue and the CSV. The only remaining non-refund-aware callers are admin.py resolve_dispute and /earnings recent breakdown.",
+    "refund_funds now builds a Stripe idempotency key from the already-refunded amount plus this amount, so repeat partial refunds get distinct keys, which is correct.",
+    "_parse_slot returns Toronto-aware datetimes and the cutoff/today come from _local_now(). Day arithmetic keeps wall-clock time across DST because the same tzinfo is used."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration12b_refund_tz_fixes.py (new)", "/app/backend/tests/seed_neg_rev.py (new helper)"],
+  "success_rate": {"backend": "100% (39/39)", "frontend": "100% of the retested fixes (6/6)"},
+  "seed_data_creation": "Temporary TEST_ bookings/listings were inserted and deleted by the test teardown. TEST_negrev was added and then removed. Sara's skills were restored to [Calculus, Physics, Chem, Bio], and her favourite of maya was toggled back off.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the backend tests with: export EXPO_PUBLIC_BACKEND_URL from /app/frontend/.env; pytest tests/test_iteration12b_refund_tz_fixes.py -n0 (use -n0 because the module-level cleanup is not xdist-safe). The server clock is Oct 2026 (EDT, UTC-4). There are no real v2 paid bookings, so admin revenue shows $0.00 unless seeded. Opening a page with a direct goto shows the AnimatedSplash overlay in screenshots, but selectors still work.",
+  "rca_of_issue": ""
+}

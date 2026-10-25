@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+LOCAL_TZ = ZoneInfo("America/Toronto")
 from typing import Optional
 
 import stripe
+import fees
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from fastapi.concurrency import run_in_threadpool
@@ -58,17 +62,26 @@ def _parse_slot(s: Optional[str]) -> Optional[datetime]:
     if not s:
         return None
     try:
-        return datetime.strptime(s[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+        return datetime.strptime(s[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=LOCAL_TZ)
     except ValueError:
         return None
 
 
+def _local_now() -> datetime:
+    """Slots are wall-clock times in Canadian Eastern time (where availability hours are entered)."""
+    return now().astimezone(LOCAL_TZ)
+
+
 def _provider_share(b: dict) -> int:
+    if b.get("fee_model") == "v2":
+        return fees.booking_breakdown(b)["net_cents"]
     return int(b["amount_cents"]) + int(b.get("tip_cents", 0))
 
 
 def _total(b: dict) -> int:
-    return int(b["amount_cents"]) + int(b.get("platform_fee_cents", 0)) + int(b.get("tip_cents", 0))
+    """What the customer pays. v2: listed price + tip (no buyer fee). Legacy: price + 20% buyer fee + tip."""
+    buyer_fee = 0 if b.get("fee_model") == "v2" else int(b.get("platform_fee_cents", 0))
+    return int(b["amount_cents"]) + buyer_fee + int(b.get("tip_cents", 0))
 
 
 def _clean_tip(cents: int) -> int:
@@ -144,21 +157,23 @@ async def release_funds(b: dict, by: str = "system", reason: str = "released") -
 async def refund_funds(b: dict, cents: Optional[int] = None, by: str = "system") -> int:
     """Refund the customer (full when cents is None). Returns refunded cents."""
     total = _total(b)
-    amount = total if cents is None else max(0, min(int(cents), total))
+    already = int(b.get("refunded_cents", 0) or 0)
+    left = max(0, total - already)
+    amount = left if cents is None else max(0, min(int(cents), left))
     if amount == 0:
         return 0
-    fields: dict = {"refunded_cents": amount, "refunded_at": now()}
+    fields: dict = {"refunded_cents": already + amount, "refunded_at": now()}
     pi = b.get("stripe_payment_intent_id")
     if pi and STRIPE_CONFIGURED:
         try:
             refund = await run_in_threadpool(lambda: stripe.Refund.create(
                 payment_intent=pi, amount=amount, metadata={"booking_id": b["id"]},
-                idempotency_key=f"refund:{b['id']}:{amount}",
+                idempotency_key=f"refund:{b['id']}:{already}:{amount}",
             ))
             fields["stripe_refund_id"] = refund.id
         except stripe.error.StripeError as e:
             raise HTTPException(502, f"Refund failed: {e.user_message or str(e)}")
-    fields["payment_status"] = "refunded" if amount >= total else "partially_refunded"
+    fields["payment_status"] = "refunded" if already + amount >= total else "partially_refunded"
     await _update(b["id"], fields, "refunded", by, amount_cents=amount)
     return amount
 
@@ -219,8 +234,8 @@ async def listing_slots(listing_id: str, days: int = 14):
     if not av or not av.get("days"):
         return {"mode": "open", "days": []}
     taken = {r["scheduled_at"] for r in taken_rows if r.get("scheduled_at")}
-    today = now().replace(hour=0, minute=0, second=0, microsecond=0)
-    cutoff = now().strftime("%Y-%m-%dT%H:%M")
+    today = _local_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    cutoff = _local_now().strftime("%Y-%m-%dT%H:%M")
     out = []
     for i in range(max(1, min(days, 30))):
         d = today + timedelta(days=i)
@@ -277,7 +292,7 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
     elif (listing.get("weekly_availability") or {}).get("days"):
         slot = (body.scheduled_at or "")[:16]
         d = _parse_slot(slot)
-        if not d or slot not in _slots_for_day(listing["weekly_availability"], d.replace(hour=0, minute=0)) or slot <= now().strftime("%Y-%m-%dT%H:%M"):
+        if not d or slot not in _slots_for_day(listing["weekly_availability"], d.replace(hour=0, minute=0)) or slot <= _local_now().strftime("%Y-%m-%dT%H:%M"):
             raise HTTPException(400, "Pick an open time slot")
         if await db.bookings.find_one({"listing_id": listing["id"], "scheduled_at": slot, "status": {"$in": list(OPEN_STATES)}}):
             raise HTTPException(409, "That slot was just booked — pick another")
@@ -285,14 +300,14 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
     else:
         extra = {"scheduled_at": body.scheduled_at}
 
-    fee = (amount * PLATFORM_FEE_BPS) // 10000
+    fee = fees.platform_cut(amount)  # v2: taken from the provider's payout
     bid = make_id()
     doc = {
         "id": bid, "listing_id": body.listing_id, "listing_title": listing["title"],
         "listing_type": listing.get("listing_type"), "institution_id": listing.get("institution_id"),
         "customer_id": user["id"], "customer_name": user["display_name"],
         "provider_id": listing["provider_id"], "provider_name": listing["provider_name"],
-        "amount_cents": amount, "platform_fee_cents": fee, "tip_cents": 0, "currency": listing["currency"],
+        "amount_cents": amount, "platform_fee_cents": fee, "fee_model": "v2", "tip_cents": 0, "currency": listing["currency"],
         "status": "pending", "payment_status": "unpaid", "payout_status": "none",
         "notes": body.notes or "", "created_at": now(), **extra, **pkg_extra,
         "timeline": [{"step": "requested", "at": now(), "by": user["id"]}],
@@ -326,7 +341,8 @@ async def provider_earnings(user: dict = Depends(get_current_user)):
         if ps != "refunded":
             tips += int(b.get("tip_cents", 0))
         if len(recent) < 30:
-            recent.append({**b, "share_cents": share})
+            bd = fees.booking_breakdown(b) if b.get("fee_model") == "v2" else None
+            recent.append({**b, "share_cents": share, "breakdown": bd})
     upcoming_rows.sort(key=lambda x: as_utc(x["release_at"]))
     return {
         "currency": "cad", "held_cents": held, "upcoming_cents": upcoming, "paid_out_cents": paid_out, "tips_cents": tips,
@@ -349,6 +365,8 @@ async def get_booking(booking_id: str, user: dict = Depends(get_current_user)):
                         and b.get("payout_status") == "held" and not b.get("dispute_open")
                         and b["status"] in ("confirmed", "in_progress", "completed") and (dl is None or dl > now()))
     b["hold_days"] = HOLD_DAYS
+    if b.get("fee_model") == "v2" and user["id"] == b["provider_id"]:
+        b["breakdown"] = fees.breakdown(int(b["amount_cents"]), int(b.get("tip_cents", 0)))
     return b
 
 
@@ -448,6 +466,8 @@ async def open_dispute(booking_id: str, body: DisputeIn, user: dict = Depends(ge
     b = await get_booking(booking_id, user)
     if not b["can_dispute"]:
         raise HTTPException(409, "This booking can't be disputed now")
+    from trust import guard_text
+    await guard_text(user["id"], "dispute", body.note)
     if body.reason not in DISPUTE_REASONS:
         raise HTTPException(400, "Pick a reason")
     d = {"id": make_id(), "booking_id": booking_id, "listing_title": b["listing_title"],
@@ -633,7 +653,8 @@ async def create_stripe_checkout(booking_id: str, body: PayIn = PayIn(), user: d
         raise HTTPException(409, "This provider hasn't finished payout setup yet. Message them to complete it, then try again.")
 
     tip = _clean_tip(body.tip_cents)
-    amount, fee, cur = int(booking["amount_cents"]), int(booking["platform_fee_cents"]), booking.get("currency", "cad")
+    amount, cur = int(booking["amount_cents"]), booking.get("currency", "cad")
+    fee = 0 if booking.get("fee_model") == "v2" else int(booking["platform_fee_cents"])
     items = [{"price_data": {"currency": cur, "product_data": {"name": booking["listing_title"]}, "unit_amount": amount + fee}, "quantity": 1}]
     if tip:
         items.append({"price_data": {"currency": cur, "product_data": {"name": "Tip (100% to provider)"}, "unit_amount": tip}, "quantity": 1})
@@ -720,6 +741,17 @@ async def stripe_webhook(request: Request):
         if b:
             await _update(b["id"], {"dispute_open": True, "card_dispute": True,
                                     "payout_status": "disputed" if b.get("payout_status") == "held" else b.get("payout_status")}, "card_dispute")
+    elif et in ("payout.paid", "payout.failed", "payout.canceled"):
+        acct = event.get("account")
+        u = await db.users.find_one({"stripe_account_id": acct}) if acct else None
+        if u:
+            ok = et == "payout.paid"
+            await db.payouts.update_one({"stripe_payout_id": obj.get("id")}, {"$set": {"status": obj.get("status"), "updated_at": now()},
+                                         "$setOnInsert": {"id": make_id(), "user_id": u["id"], "amount_cents": obj.get("amount"),
+                                                          "method": obj.get("method"), "created_at": now()}}, upsert=True)
+            await create_notification(user_id=u["id"], kind="booking", title="Payout deposited 🏦" if ok else "Payout failed",
+                                      body=f"${int(obj.get('amount', 0)) / 100:,.2f} " + ("reached your bank." if ok else "couldn't be sent — please check your payout details."),
+                                      link="/(app)/earnings", meta={})
     elif et == "account.updated":
         await db.users.update_one({"stripe_account_id": obj.get("id")}, {"$set": {
             "stripe_details_submitted": bool(obj.get("details_submitted")),

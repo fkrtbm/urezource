@@ -1,0 +1,58 @@
+{
+  "summary": "Iteration 12 tests for Marketplace Revenue & Provider Profiles Phase 1. BACKEND: the new suite tests/test_iteration12_revenue_profiles.py passes 27/27 against the public URL. It covers: GET /fees (tiers 15/12/10, processing 2.9%+30c split 50/50, instant payout 1.5% with a $0.60 minimum); /fees/preview math at 4000/5000/6000/20000/25000 cents, with the tier boundaries inclusive; the breakdown with a tip (no cut on the tip, processing charged on price+tip); PATCH /auth/me for bio, offer and skills (trimmed, blanks dropped, more than 5 gives 422, bio over 300 or offer over 600 gives 422), website (http://, no scheme, javascript: and URLs with spaces give 400; an empty value clears it) and an unchanged display_name (OK). GET /users/{id} shows the new fields and no email. Favourite providers: toggle on/off, status, list with up to 3 active latest listings, favorites_count goes up and down, favouriting yourself gives 400, an unknown user gives 404, no auth gives 401. GET /earnings shape (lifetime = held + upcoming + paid_out), /earnings/payouts, and instant-payout return 409 (no Stripe: 'Set up payouts first'; Maya connected: 'Not enough released money'). /admin/revenue and .csv work for admin (CSV header OK, month filter OK) and return 403 for a normal user. Booking platform_fee_cents is correct per tier (600/720/2500) on listings with time slots, and a booking without a slot gives 400. FRONTEND (390x844): edit profile prefills, the invalid-website error shows, saving goes back, and bio, offer, skills and website appear on user/[id]. On another provider's profile the favourite heart toggles, and the favourite-providers screen lists the provider with their latest listings. The earnings screen shows lifetime/held/upcoming/paid/tips, the cash-out button for a connected provider and the fees link, and the fees screen content and $40 example are correct. The admin Revenue section renders. I fixed 4 trivial UI bugs (see updated_files). Deprecated packages detected: NONE. SafeAreaView issues detected: NONE.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/listings/{id}/slots + POST /api/bookings", "issue": "Weekly-availability times are treated as UTC (_parse_slot adds tzinfo=UTC; the cutoff and 'today' use UTC now()), but providers enter local Canadian hours. A 09:00-17:00 Toronto provider loses same-day morning slots about 5h early (at 6am ET, the 09:00 and 10:00 slots show as past), and the UTC day boundary moves to the next day at about 7-8pm ET. The auto-release scheduled-time calculation has the same offset. Reference: /app/backend/routes/bookings.py:58-63, 228-233, 286."},
+      {"endpoint": "GET /api/admin/revenue.csv", "issue": "The CSV ignores refunds (fees.breakdown is called without kept_cents), while the JSON /admin/revenue subtracts refunded_cents. The totals disagree for partially_refunded bookings. Reference: /app/backend/routes/market.py:285 vs 262."},
+      {"endpoint": "_provider_share / admin revenue", "issue": "_provider_share reads b['refunded_price_cents'], which is never written anywhere; refund_funds writes 'refunded_cents' (the total, which includes the tip). Admin revenue subtracts refunded_cents (including the tip) from the price. Partial refunds currently only work through payout_override_cents. Reference: /app/backend/routes/bookings.py:69,156; market.py:262."},
+      {"endpoint": "GET /api/earnings", "issue": "recent[].breakdown ignores refunds and payout_override, so it can differ from share_cents for refunded bookings. Reference: bookings.py:335."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminRevenue CSV export", "issue": "FIXED: api() returned null for non-JSON (CSV) bodies, so the export shared the text 'null'. src/api.ts now returns the raw text for OK non-JSON responses.", "testID": "revenue-export", "priority": "HIGH"},
+      {"component": "AdminRevenue CSV export (web)", "issue": "NOT FIXED: on web, Share.share throws the toast 'Share is not supported in this browser', so admins cannot export the CSV from the web preview or desktop. Needs a web fallback: Blob + anchor download (or FileSystem + Sharing on native). Reference: /app/frontend/src/AdminSafety.tsx:24-30", "testID": "revenue-export", "priority": "MEDIUM"},
+      {"component": "AdminRevenue amounts", "issue": "FIXED: zero values showed 'Free' (money(0) returns 'Free'). They now show $0.00. Negative net revenue still renders as '$-0.02'; it needs signed formatting.", "testID": "revenue-net", "priority": "MEDIUM"},
+      {"component": "Public profile website/skills/fav count", "issue": "FIXED: the styles.since textTransform:'capitalize' turned the website into 'Sara-Tutors.Ca', changed skills, and showed '1 Student Favourited'. Added textTransform:'none'.", "testID": "profile-website", "priority": "LOW"},
+      {"component": "Public profile favourite count", "issue": "FIXED: favorites_count did not update after tapping the heart. It now updates locally.", "testID": "profile-fav-count", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "earnings", "issues": ["The 'How fees work' link (earnings-fees-link) is only 18px tall, below the 44px minimum touch target. Add padding or hitSlop."]},
+      {"screen": "favorite-providers", "issues": ["Latest-listing rows are about 37px tall (below 44px) and nested inside the card Pressable. Tapping near the card's centre opens a listing instead of the profile.", "No loading or error state: errors are silently caught and the empty text shows while loading."]},
+      {"screen": "edit-profile", "issues": ["A skill typed but not confirmed with Enter is silently dropped on Save. Commit the pending skill on save, or add an 'Add' button (mobile keyboards may not make 'enter' obvious).", "No KeyboardAvoidingView. On iOS the lower Website field and Save button can sit under the keyboard."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration12_revenue_profiles.py", "/app/test_reports/pytest/pytest_iter12.xml"],
+  "action_items": [
+    "Add a web fallback for the admin revenue CSV export (Blob download on Platform.OS==='web'); Share.share is unsupported in desktop browsers.",
+    "Store and compute weekly_availability slots in the provider's/institution's timezone (e.g. America/Toronto via zoneinfo) instead of UTC.",
+    "Make /admin/revenue.csv apply refunds the same way as /admin/revenue, and unify the refund field (refunded_price_cents vs refunded_cents).",
+    "Format negative money values correctly in money() (e.g. -$0.02).",
+    "Increase the touch target of earnings-fees-link and the favourite-providers listing rows to 44px or more; add a loading state to favorite-providers.",
+    "Regression suite hygiene: tests/test_iteration5_features.py TestResetPassword bumps a demo user's token_version, which revokes tokens in other xdist workers and causes mass 401s in the full run. Use a throwaway user. Stale tests also need updating: iter2 TestStripeConnectDegraded (Stripe is now configured), iter5/iter8 demo /pay (now 410), iter4 TestCoAuthorMutations (fixture gets 422 guide_id null).",
+    "Clean up the 50+ TEST_ listings on Maya's account (pollutes her public profile and the /listings first page)."
+  ],
+  "critical_code_review_comments": [
+    "routes/bookings.py is 753 lines (over 700); consider splitting the Stripe connect/webhook code into its own module.",
+    "market.py imports at mid-file (noqa E402); move them to the top.",
+    "instant_payout idempotency_key uses avail+date: two cash-outs on the same day with the same balance reuse the key (fine), but after a failed payout the same key returns the cached failure."
+  ],
+  "updated_files": [
+    "/app/frontend/src/api.ts",
+    "/app/frontend/src/AdminSafety.tsx",
+    "/app/frontend/app/(app)/user/[id].tsx",
+    "/app/frontend/app/(app)/favorite-providers.tsx",
+    "/app/backend/tests/test_iteration12_revenue_profiles.py",
+    "/app/backend/tests/backend_test.py",
+    "/app/backend/tests/test_iteration9_trust_safety.py"
+  ],
+  "success_rate": {"backend": "100% (27/27 new iteration-12 tests); older regression suites with slot/demo-pay updates, run serially: iter9 + backend_test 42 passed / 9 skipped (demo pay 410)", "frontend": "100% of requested flows work after 4 trivial fixes; CSV export on web still fails"},
+  "seed_data_creation": "Sara's profile was updated (bio 'UI TEST bio...', offer, skills Calculus/Physics, website https://sara-tutors.ca). Liam favourites Maya. Temporary TEST_iter12 listings and bookings were created, then cancelled or deleted.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run the new tests serially: `cd /app/backend && EXPO_PUBLIC_BACKEND_URL=... python -m pytest tests/test_iteration12_revenue_profiles.py -n 0`. In the full xdist run, iter5's reset-password test revokes demo-user tokens and causes cross-worker 401s; don't treat those as app bugs. Demo /bookings/{id}/pay returns 410 (real Stripe test mode); iter9 and backend_test now skip paid flows on 410. Maya is Stripe-connected; Liam and Sara are not. Login is at /login; testIDs are login-email, login-password and login-submit-btn.",
+  "rca_of_issue": "CSV export 'null': src/api.ts JSON.parse fails on a text/csv body and set data=null. Admin 'Free' values: money(0) returns 'Free' by design for listing prices and was reused for revenue amounts. Website capitalised: it inherited the styles.since textTransform:'capitalize'."
+}

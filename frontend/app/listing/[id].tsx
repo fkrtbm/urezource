@@ -133,8 +133,7 @@ export default function ListingDetail() {
 
   const pkg = (listing.packages || []).find((p: any) => p.tier === tier);
   const basePrice = pkg ? pkg.price_cents : listing.price_cents;
-  const fee = Math.round(basePrice * 0.20);
-  const total = basePrice + fee;
+  const total = basePrice; // students pay exactly the listed price
   const questions: string[] = (listing.questions || []).filter((q: string) => q.trim());
   const isOwner = uid === listing.provider_id;
 
@@ -206,7 +205,6 @@ export default function ListingDetail() {
             <View style={styles.summaryCard}>
               <Text style={styles.summaryTitle}>Price breakdown</Text>
               <View style={styles.summaryRow}><Text style={styles.sumText}>{pkg ? `${pkg.name}` : "Subtotal"}</Text><Text style={styles.sumText}>{money(basePrice)}</Text></View>
-              <View style={styles.summaryRow}><Text style={styles.sumText}>Platform fee (20%)</Text><Text style={styles.sumText}>{money(fee)}</Text></View>
               <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm }]}><Text style={[styles.sumText, { fontWeight: "700" }]}>Total</Text><Text style={{ fontWeight: "800", color: theme.colors.brandPrimary, fontSize: 16 }}>{money(total)}</Text></View>
             </View>
           )}

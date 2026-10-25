@@ -30,6 +30,24 @@ export function ReplyBadge({ minutes }: { minutes?: number | null }) {
   );
 }
 
+/* ---------------------------------------------------------------- earnings preview (mirrors backend fees.py) */
+export function estimateNet(price: number) {
+  const bps = price <= 5000 ? 1500 : price <= 20000 ? 1200 : 1000;
+  const cut = Math.round((price * bps) / 10000);
+  const proc = price > 0 ? Math.round((price * 290) / 10000) + 30 : 0;
+  return { pct: bps / 100, cut, net: Math.max(0, price - cut - Math.floor(proc / 2)) };
+}
+export function EarnPreview({ cents }: { cents: number }) {
+  const router = useRouter();
+  if (!cents) return null;
+  const e = estimateNet(cents);
+  return (
+    <Pressable onPress={() => router.push("/(app)/fees" as any)} testID="earn-preview">
+      <Text style={styles.earn}>Students pay {money(cents)} · you&apos;ll earn about <Text style={{ color: theme.colors.success, fontWeight: "800" }}>{money(e.net)}</Text> after the {e.pct}% uRezource fee and processing. <Text style={{ textDecorationLine: "underline" }}>How fees work</Text></Text>
+    </Pressable>
+  );
+}
+
 /* ---------------------------------------------------------------- packages */
 const TIER_LABEL: Record<string, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };
 
@@ -80,6 +98,7 @@ export function PackagesEditor({ value, onChange }: { value: any[]; onChange: (v
               onChangeText={(v) => set(t, { name: v })} maxLength={40} testID={`package-name-${t}`} />
             <TextInput style={styles.input} placeholder="Price ($)" placeholderTextColor={theme.colors.muted} keyboardType="decimal-pad"
               defaultValue={p.price_cents ? String(p.price_cents / 100) : ""} onChangeText={(v) => set(t, { price_cents: Math.round(parseFloat(v || "0") * 100) || 0 })} testID={`package-price-${t}`} />
+            <EarnPreview cents={p.price_cents} />
             <TextInput style={styles.input} placeholder="What's included" placeholderTextColor={theme.colors.muted} value={p.description}
               onChangeText={(v) => set(t, { description: v })} maxLength={300} testID={`package-desc-${t}`} />
           </View>
@@ -155,6 +174,7 @@ const styles = themed(() => ({
   pkgName: { fontSize: 15, fontWeight: "700", color: theme.colors.onSurface },
   pkgDesc: { fontSize: 13, color: theme.colors.onSurfaceSecondary },
   pkgPrice: { fontSize: 16, fontWeight: "800", color: theme.colors.onSurface },
+  earn: { fontSize: 12, color: theme.colors.onSurfaceSecondary, lineHeight: 18 },
   pkgEdit: { gap: 8, padding: theme.spacing.md, borderRadius: theme.radius.md, borderWidth: 1, borderColor: theme.colors.border },
   input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, paddingHorizontal: theme.spacing.md, paddingVertical: 10, color: theme.colors.onSurface, backgroundColor: theme.colors.surfaceTertiary },
   qHead: { fontWeight: "800", color: theme.colors.onSurface, fontSize: 15 },

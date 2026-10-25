@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from core import db, now, make_id, strip_id, get_current_user, get_optional_user, safe_regex, PUBLIC_APP_URL
 from models import ListingIn, ListingUpdateIn, ReviewIn
 from moderation import moderate_listing, screen_review
-from trust import blocked_ids, is_limited, listing_asks_offapp, NEW_MAX_LISTINGS
+from trust import blocked_ids, is_limited, listing_asks_offapp, guard_text, NEW_MAX_LISTINGS
 
 router = APIRouter(tags=["listings"])
 
@@ -89,6 +89,7 @@ async def similar_listings(listing_id: str, limit: int = 8, viewer: Optional[dic
 
 @router.post("/listings")
 async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)):
+    await guard_text(user["id"], "listing", body.title, body.description, " ".join(p.name + " " + p.description for p in body.packages), " ".join(body.questions))
     if is_limited(user):
         active = await db.listings.count_documents({"provider_id": user["id"], "status": {"$in": ["active", "held"]}})
         if active >= NEW_MAX_LISTINGS:
@@ -114,6 +115,7 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
 async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = Depends(get_current_user)):
     listing = await _owned_listing(listing_id, user)
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    await guard_text(user["id"], "listing", updates.get("title"), updates.get("description"))
     if "status" in updates and listing.get("status") == "held":
         updates.pop("status")  # held listings are released only by admins
     if "title" in updates or "description" in updates:
@@ -159,6 +161,7 @@ async def favorite_ids(user: dict = Depends(get_current_user)):
 # ---------------------------------------------------------------- reviews
 @router.post("/reviews")
 async def create_review(body: ReviewIn, user: dict = Depends(get_current_user)):
+    await guard_text(user["id"], "review", body.comment)
     booking = await db.bookings.find_one({"id": body.booking_id})
     if not booking:
         raise HTTPException(404, "Booking not found")

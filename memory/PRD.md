@@ -94,3 +94,10 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - expo ^58, react-native 0.88.0, react 19.3.0, expo-router ~58.0.26; expo-doctor 20/20 passed
 - Removed StatusBar backgroundColor prop (removed in RN 0.87+). web.output stays "single" (SDK 58 defaults to server otherwise)
 - ESLint import/namespace false positives for expo-splash-screen/expo-notifications after upgrade (runtime OK)
+
+## Iteration 12 — Revenue & Provider Profiles Phase 1 (TESTED)
+- Tiered fee 15/12/10% (fees.py), processing split 50/50, instant cash-out 1.5% (min $0.60); refunds come off price first then tip (fees.booking_breakdown), used by provider share, earnings, admin revenue + CSV.
+- Slots and admin revenue day/month use America/Toronto time. Multiple partial refunds accumulate.
+- Edit profile (bio/offer/skills/website), favourite providers, Earnings screen, Admin Revenue + CSV (web download).
+- Tests: backend/tests/test_iteration12_revenue_profiles.py + test_iteration12b_refund_tz_fixes.py (39 pass, run -n0).
+- Next: Apple Pay/Google Pay (P1), promo codes (P2), reduced fees for top providers (P2), test isolation (P3).

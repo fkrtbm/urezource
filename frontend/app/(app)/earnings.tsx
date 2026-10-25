@@ -7,6 +7,9 @@ import Ionicons from "@react-native-vector-icons/ionicons";
 import { theme, themed } from "@/src/theme";
 import { api } from "@/src/api";
 import { money, fmtTime } from "@/src/booking-ui";
+import { confirmAction } from "@/src/safety";
+import { toast } from "@/src/toast";
+import { Button } from "@/src/ui";
 
 const STATUS: Record<string, { label: string; color: () => string }> = {
   held: { label: "Held", color: () => theme.colors.brandSecondary },
@@ -31,8 +34,18 @@ export default function Earnings() {
   const router = useRouter();
   const [data, setData] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const load = useCallback(() => { api("/earnings").then(setData).catch(() => setData({ error: true })).finally(() => setRefreshing(false)); }, []);
+  const load = useCallback(() => {
+    api("/earnings").then(setData).catch(() => setData({ error: true })).finally(() => setRefreshing(false));
+    api("/earnings/payouts").then(setPayouts).catch(() => {});
+  }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  const [payouts, setPayouts] = useState<any[]>([]);
+  const [cashing, setCashing] = useState(false);
+  const cashOut = () => confirmAction("Cash out now?", "Instant cash-out to your debit card costs 1.5% (min $0.60) and usually arrives in about 30 minutes.", "Cash out", async () => {
+    setCashing(true);
+    try { const r = await api("/earnings/instant-payout", { method: "POST" }); toast.success(`${money(r.amount_cents)} is on its way`); load(); }
+    catch (e: any) { toast.error(e.message); } finally { setCashing(false); }
+  });
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="earnings-screen">
@@ -47,7 +60,11 @@ export default function Earnings() {
           <View style={styles.hero}>
             <Text style={styles.heroLabel}>Lifetime earnings</Text>
             <Text style={styles.heroValue} testID="earnings-lifetime">{money(data.lifetime_cents || 0).replace("Free", "$0.00")}</Text>
-            <Text style={styles.heroSub}>Your share after the platform fee, including tips. Payments are held by uRezource until each booking is complete.</Text>
+            <Text style={styles.heroSub}>Your share after the uRezource fee and processing, including tips. Payments are held by uRezource until each booking is complete.</Text>
+            {data.stripe_connected && (
+              <Button title="Cash out now" onPress={cashOut} loading={cashing} variant="secondary" style={{ marginTop: 12, alignSelf: "flex-start" }} testID="cash-out-btn" />
+            )}
+            <Pressable onPress={() => router.push("/(app)/fees" as any)} testID="earnings-fees-link" style={{ minHeight: 44, justifyContent: "center" }}><Text style={[styles.heroSub, { textDecorationLine: "underline" }]}>How fees work</Text></Pressable>
           </View>
 
           <View style={styles.grid}>
@@ -79,6 +96,26 @@ export default function Earnings() {
             </View>
           )}
 
+          {payouts.length > 0 && (
+            <View style={{ gap: theme.spacing.sm }} testID="payout-history">
+              <Text style={styles.section}>Payout history</Text>
+              {payouts.map((p: any) => (
+                <View key={p.id} style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>{p.method === "instant" ? "Instant cash-out" : "Bank deposit"}</Text>
+                    <Text style={styles.rowMeta}>{fmtTime(p.created_at)}{p.fee_cents ? ` · fee ${money(p.fee_cents)}` : ""}</Text>
+                  </View>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={styles.rowAmount}>{money(p.amount_cents || 0)}</Text>
+                    <Text style={[styles.rowStatus, { color: p.status === "failed" ? theme.colors.error : p.status === "paid" ? theme.colors.success : theme.colors.brandSecondary }]}>
+                      {p.status === "paid" ? "Deposited" : p.status === "failed" ? "Failed" : "On its way"}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
           <View style={{ gap: theme.spacing.sm }}>
             <Text style={styles.section}>Recent activity</Text>
             {!data.recent?.length ? <Text style={styles.empty}>No paid bookings yet. Your earnings will show up here.</Text> : data.recent.map((b: any) => {
@@ -88,6 +125,7 @@ export default function Earnings() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle} numberOfLines={1}>{b.listing_title}</Text>
                     <Text style={styles.rowMeta}>{b.customer_name} · {fmtTime(b.paid_out_at || b.paid_at)}{b.tip_cents ? ` · tip ${money(b.tip_cents)}` : ""}</Text>
+                    {b.breakdown ? <Text style={styles.rowMeta} testID={`earnings-breakdown-${b.id}`}>{money(b.breakdown.price_cents)} − {b.breakdown.cut_bps / 100}% fee {money(b.breakdown.platform_cut_cents)} − processing {money(b.breakdown.provider_processing_cents)}</Text> : null}
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
                     <Text style={styles.rowAmount}>{money(b.payout_status === "paid_out" ? b.payout_cents ?? b.share_cents : b.share_cents)}</Text>

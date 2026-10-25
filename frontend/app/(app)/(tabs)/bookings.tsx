@@ -64,7 +64,7 @@ export default function Bookings() {
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={styles.price}>{money(item.amount_cents)}</Text>
-                <Text style={styles.fee}>fee {money(item.platform_fee_cents)}</Text>
+                {item.fee_model !== "v2" ? <Text style={styles.fee}>fee {money(item.platform_fee_cents)}</Text> : null}
               </View>
             </Pressable>
           )}

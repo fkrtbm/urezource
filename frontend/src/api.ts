@@ -80,7 +80,7 @@ export async function api(path: string, opts: RequestInit = {}) {
   }
   const text = await res.text();
   let data: any = null;
-  if (text) { try { data = JSON.parse(text); } catch { data = null; } }
+  if (text) { try { data = JSON.parse(text); } catch { data = res.ok ? text : null; } }
   if (res.status === 401 && token) {
     await authStore.signOut();
     unauthorizedHandler?.();

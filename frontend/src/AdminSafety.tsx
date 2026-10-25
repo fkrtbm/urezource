@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, Pressable, TextInput } from "react-native";
+import { View, Text, Pressable, TextInput, Share, Platform } from "react-native";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import { theme, themed } from "./theme";
 import { Card, Chip } from "./ui";
@@ -15,6 +15,45 @@ function Btn({ label, onPress, tone = "brand", testID, disabled }: { label: stri
     <Pressable onPress={onPress} disabled={disabled} style={[styles.btn, { backgroundColor: bg, opacity: disabled ? 0.5 : 1 }]} testID={testID}>
       <Text style={[styles.btnText, { color: fg }]}>{label}</Text>
     </Pressable>
+  );
+}
+
+export function AdminRevenue() {
+  const [r, setR] = useState<any>(null);
+  useEffect(() => { api("/admin/revenue").then(setR).catch(() => {}); }, []);
+  const exportCsv = async () => {
+    try {
+      const d = new Date();
+      const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const csv = await api(`/admin/revenue.csv?month=${month}`);
+      const text = typeof csv === "string" ? csv : JSON.stringify(csv);
+      if (Platform.OS === "web") {
+        const g: any = globalThis;
+        const url = g.URL.createObjectURL(new g.Blob([text], { type: "text/csv" }));
+        const a = g.document.createElement("a");
+        a.href = url; a.download = `urezource-revenue-${month}.csv`;
+        g.document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => g.URL.revokeObjectURL(url), 1000);
+        return;
+      }
+      await Share.share({ message: text, title: `uRezource revenue ${month}` });
+    } catch (e: any) { toast.error(e.message); }
+  };
+  if (!r) return null;
+  const line = (k: string, v: number, id: string) => (
+    <View style={[styles.row, { justifyContent: "space-between" }]} key={id}><Text style={styles.meta}>{k}</Text><Text style={styles.title} testID={`revenue-${id}`}>{v ? money(v) : "$0.00"}</Text></View>
+  );
+  return (
+    <Card>
+      <Text style={styles.section}>Revenue</Text>
+      {line("Fees earned today", r.today, "today")}
+      {line("Fees earned this month", r.month, "month")}
+      {line("Fees earned all time", r.all_time, "all")}
+      {line("Your processing share", r.processing_cents, "processing")}
+      {line("Net revenue", r.net_cents, "net")}
+      {line("Held for providers", r.held_for_providers_cents, "held")}
+      <View style={styles.row}><Btn label="Export this month (CSV)" tone="plain" onPress={exportCsv} testID="revenue-export" /></View>
+    </Card>
   );
 }
 

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from core import db, now, make_id, get_current_user
 from models import ReportIn, BlockIn
 from services import create_notification
-from trust import maybe_auto_flag, meetup_spots
+from trust import maybe_auto_flag, meetup_spots, guard_text
 
 router = APIRouter(tags=["safety"])
 
@@ -21,6 +21,7 @@ _REPORT_TARGETS = {
 
 @router.post("/reports")
 async def create_report(body: ReportIn, user: dict = Depends(get_current_user)):
+    await guard_text(user["id"], "report", body.details)
     coll, owner_field, label_field = _REPORT_TARGETS[body.target_type]
     target = await db[coll].find_one({"id": body.target_id})
     if not target:

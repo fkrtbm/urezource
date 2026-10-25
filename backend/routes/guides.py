@@ -10,7 +10,7 @@ from core import db, logger, now, make_id, strip_id, get_current_user, get_optio
 from models import GuideIn, GuideInviteIn
 from moderation import moderate_listing, suggest_guide_tags
 from services import create_notification
-from trust import blocked_ids, listing_asks_offapp
+from trust import blocked_ids, listing_asks_offapp, guard_text
 
 router = APIRouter(tags=["guides"])
 
@@ -82,6 +82,7 @@ async def get_guide(guide_id: str, viewer: Optional[dict] = Depends(get_optional
 
 @router.post("/guides")
 async def create_guide(body: GuideIn, user: dict = Depends(get_current_user)):
+    await guard_text(user["id"], "guide", body.title, body.body)
     co_authors = []
     for e in body.co_author_emails or []:
         em = str(e).lower().strip()

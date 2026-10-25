@@ -102,7 +102,8 @@ export default function BookingDetail() {
 
   const isCustomer = uid === b.customer_id;
   const isProvider = uid === b.provider_id;
-  const base = b.amount_cents + b.platform_fee_cents;
+  const legacyFee = b.fee_model === "v2" ? 0 : b.platform_fee_cents;
+  const base = b.amount_cents + legacyFee;
   const total = base + (b.tip_cents || 0);
   const steps = new Set((b.timeline || []).map((s: any) => s.step));
   const open = ["pending", "accepted", "confirmed", "in_progress"].includes(b.status);
@@ -180,7 +181,14 @@ export default function BookingDetail() {
         <Card>
           <Text style={styles.section}>Order summary</Text>
           <View style={styles.row}><Text style={styles.rowText}>Subtotal</Text><Text style={styles.rowText}>{money(b.amount_cents)}</Text></View>
-          <View style={styles.row}><Text style={styles.rowText}>Platform fee</Text><Text style={styles.rowText}>{money(b.platform_fee_cents)}</Text></View>
+          {legacyFee ? <View style={styles.row}><Text style={styles.rowText}>Platform fee</Text><Text style={styles.rowText}>{money(legacyFee)}</Text></View> : null}
+          {b.breakdown ? (
+            <View style={styles.earn} testID="provider-breakdown">
+              <View style={styles.row}><Text style={styles.meta}>uRezource fee ({b.breakdown.cut_bps / 100}%)</Text><Text style={styles.meta}>−{money(b.breakdown.platform_cut_cents)}</Text></View>
+              <View style={styles.row}><Text style={styles.meta}>Your processing share</Text><Text style={styles.meta}>−{money(b.breakdown.provider_processing_cents)}</Text></View>
+              <View style={styles.row}><Text style={[styles.rowText, { fontWeight: "700" }]}>You earn</Text><Text style={[styles.total, { color: theme.colors.success }]} testID="provider-net">{money(b.breakdown.net_cents)}</Text></View>
+            </View>
+          ) : null}
           {b.tip_cents ? <View style={styles.row}><Text style={styles.rowText}>Tip (100% to provider)</Text><Text style={styles.rowText} testID="tip-amount">{money(b.tip_cents)}</Text></View> : null}
           <View style={[styles.row, styles.totalRow]}>
             <Text style={[styles.rowText, { fontWeight: "700" }]}>Total</Text>
@@ -238,6 +246,7 @@ const styles = themed(() => ({
   input: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius.md, padding: theme.spacing.md, marginTop: theme.spacing.md, minHeight: 80, textAlignVertical: "top", color: theme.colors.onSurface, backgroundColor: theme.colors.surfaceTertiary },
   rowText: { color: theme.colors.onSurface },
   refundNote: { fontSize: 12, color: theme.colors.brandSecondary, marginTop: theme.spacing.sm },
+  earn: { marginTop: theme.spacing.sm, paddingTop: theme.spacing.sm, borderTopWidth: 1, borderTopColor: theme.colors.border },
   spotRow: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, padding: theme.spacing.md, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, borderWidth: 1, borderColor: theme.colors.border, minHeight: 52 },
   spotText: { flex: 1, color: theme.colors.onSurface, fontWeight: "600" },
 }));

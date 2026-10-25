@@ -131,6 +131,11 @@ export default function Settings() {
               onChange={(v: boolean) => toggle("notify_guides", v)} testID="toggle-guides"
             />
             <ToggleRow
+              icon="heart" label="Favourites" desc="When a Rezourcer you favourited posts a new listing"
+              value={user.notify_favorites !== false} loading={saving === "notify_favorites"}
+              onChange={(v: boolean) => toggle("notify_favorites", v)} testID="toggle-favorites"
+            />
+            <ToggleRow
               icon="receipt" label="Email receipts" desc="Get a receipt by email after each payment"
               value={user.notify_receipts !== false} loading={saving === "notify_receipts"}
               onChange={(v: boolean) => toggle("notify_receipts", v)} testID="toggle-receipts"

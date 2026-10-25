@@ -11,6 +11,7 @@ import httpx
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from trust import guard_text, clean_website
 from core import (
     db, pw, logger, now, as_utc, make_id, make_token, strip_id, get_current_user, rate_limit, client_key, rl_check, rl_hit,
     PUBLIC_APP_URL,
@@ -92,6 +93,17 @@ async def me(user: dict = Depends(get_current_user)):
 @router.patch("/me")
 async def update_me(body: ProfileUpdateIn, user: dict = Depends(get_current_user)):
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    await guard_text(user["id"], "profile", updates.get("display_name"), updates.get("bio"), updates.get("offer"),
+                     " ".join(updates.get("skills") or []), updates.get("website"))
+    if "website" in updates:
+        updates["website"] = clean_website(updates["website"])
+    if "skills" in updates:
+        updates["skills"] = [s.strip()[:30] for s in updates["skills"] if s.strip()][:5]
+    if "display_name" in updates and updates["display_name"] != user.get("display_name"):
+        last = user.get("name_changed_at")
+        if last and (now() - as_utc(last)).days < 30:
+            raise HTTPException(400, "You can change your display name once every 30 days")
+        updates["name_changed_at"] = now()
     if "institution_id" in updates:
         inst = await db.institutions.find_one({"id": updates["institution_id"]})
         if not inst:

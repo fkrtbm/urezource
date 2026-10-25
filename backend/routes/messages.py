@@ -9,7 +9,7 @@ from core import as_utc, db, now, make_id, strip_id, get_current_user
 from models import MessageIn
 from moderation import screen_message
 from services import create_notification
-from trust import is_blocked_between, offapp_signals
+from trust import is_blocked_between, offapp_signals, is_offensive
 
 router = APIRouter(tags=["messages"])
 
@@ -48,6 +48,8 @@ async def send_message(body: MessageIn, user: dict = Depends(get_current_user)):
         "to_user_id": body.to_user_id, "text": text, "created_at": now(), "read": False,
     }
     msg.update(await screen_message(text, msg["id"], user["id"]))
+    if is_offensive(text):
+        msg["offensive_flag"] = True
     signals = offapp_signals(text)
     if signals:
         msg["offapp_warning"] = True

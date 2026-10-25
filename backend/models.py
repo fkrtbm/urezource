@@ -53,7 +53,11 @@ class ProfileUpdateIn(BaseModel):
     display_name: Optional[str] = Field(default=None, min_length=1, max_length=80)
     role_mode: Optional[Role] = None
     institution_id: Optional[str] = None
-    bio: Optional[str] = Field(default=None, max_length=500)
+    bio: Optional[str] = Field(default=None, max_length=300)
+    offer: Optional[str] = Field(default=None, max_length=600)
+    skills: Optional[List[str]] = Field(default=None, max_length=5)
+    website: Optional[str] = Field(default=None, max_length=200)
+    notify_favorites: Optional[bool] = None
     avatar_url: Optional[str] = None
     theme: Optional[Literal["light", "dark", "system"]] = None
     notify_bookings: Optional[bool] = None

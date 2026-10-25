@@ -18,30 +18,62 @@ export default function Signup() {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
 
+  function validateSignup(name: string, email: string, password: string): string | null {
+    const NAME_RE = /^[A-Za-z\u00C0-\u024F]+(?:\s+[A-Za-z\u00C0-\u024F]+)+$/; // letters only, at least 2 words
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+    if (!name.trim() || !email.trim() || !password) {
+      return "Please fill in all fields.";
+    }
+
+    if (!NAME_RE.test(name.trim())) {
+      return "Please enter your full name with a space between first and last name (letters only), e.g. John Smith.";
+    }
+
+    if (!EMAIL_RE.test(email.trim())) {
+      return "Please enter a valid email address.";
+    }
+
+    if (password.length < 8) return "Password must be at least 8 characters.";
+    if (password.length > 128) return "Password must be 128 characters or fewer.";
+    if (!/[a-z]/.test(password)) return "Password must include a lowercase letter.";
+    if (!/[A-Z]/.test(password)) return "Password must include an uppercase letter.";
+    if (!/\d/.test(password)) return "Password must include a number.";
+    if (!/[^A-Za-z0-9]/.test(password)) return "Password must include a special character (e.g. ! @ # $).";
+    if (/\s/.test(password)) return "Password cannot contain spaces.";
+
+    return null;
+  }
+
   const onSubmit = async () => {
-    setErr("");
-    if (!email || !password || !name) { setErr("Please fill in all fields"); return; }
-    // Name must not contain any numbers
-    // Test if the name contains ANY character that is NOT a letter or space
-    if (!/^[a-zA-Z\s]*$/.test(name)) {
-      setErr("Name cannot contain numbers, symbols, or special characters.");
-    } else {
-      setErr(""); // Clear error if valid
-    }   
+  setErr("");
 
-    setLoading(true);
-    try {
-      const data = await api("/auth/signup", {
-        method: "POST",
-        body: JSON.stringify({ email, password, display_name: name, role_mode: role || "rezourcer" }),
-      });
-      await authStore.saveToken(data.access_token);
-      await authStore.saveUser(data.user);
-      router.replace("/(auth)/institution");
-    } catch (e: any) { setErr(e.message); }
-    finally { setLoading(false); }
-  };
+  const error = validateSignup(name, email, password);
+  if (error) {
+    setErr(error);
+    return;
+  }
 
+  setLoading(true);
+  try {
+    const data = await api("/auth/signup", {
+      method: "POST",
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password,
+        display_name: name.trim(),
+        role_mode: role || "rezourcer",
+      }),
+    });
+    await authStore.saveToken(data.access_token);
+    await authStore.saveUser(data.user);
+    router.replace("/(auth)/institution");
+  } catch (e: any) {
+    setErr(e.message);
+  } finally {
+    setLoading(false);
+  }
+};
   return (
     <SafeAreaView style={styles.safe} testID="signup-screen">
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
@@ -57,7 +89,7 @@ export default function Signup() {
           <View style={{ gap: theme.spacing.md, marginTop: theme.spacing.xl }}>
             <TextInput testID="signup-name" style={styles.input} placeholder="Full name" placeholderTextColor={theme.colors.muted} value={name} onChangeText={setName} />
             <TextInput testID="signup-email" style={styles.input} placeholder="Email" placeholderTextColor={theme.colors.muted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-            <TextInput testID="signup-password" style={styles.input} placeholder="Password (min 6 chars)" placeholderTextColor={theme.colors.muted} value={password} onChangeText={setPassword} secureTextEntry />
+            <TextInput testID="signup-password" style={styles.input} placeholder="Password" placeholderTextColor={theme.colors.muted} value={password} onChangeText={setPassword} secureTextEntry />
           </View>
           {err ? <Text style={styles.err} testID="signup-error">{err}</Text> : null}
 

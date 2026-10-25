@@ -11,7 +11,7 @@ import { api } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
 import { AvailabilityEditor } from "@/src/booking-ui";
-import { PackagesEditor, QuestionsEditor } from "@/src/market-ui";
+import { PackagesEditor, QuestionsEditor, EarnPreview } from "@/src/market-ui";
 
 export default function CreateListing() {
   const router = useRouter();
@@ -108,6 +108,7 @@ export default function CreateListing() {
           <TextInput testID="create-title" style={styles.input} placeholder="Title" placeholderTextColor={theme.colors.muted} value={title} onChangeText={setTitle} />
           <TextInput testID="create-desc" style={[styles.input, { minHeight: 100, textAlignVertical: "top" }]} placeholder="Describe your offering" placeholderTextColor={theme.colors.muted} value={description} onChangeText={setDescription} multiline />
           <TextInput testID="create-price" style={styles.input} placeholder="Price CAD (0 for free)" placeholderTextColor={theme.colors.muted} value={priceCad} onChangeText={setPriceCad} keyboardType="numeric" />
+          <EarnPreview cents={Math.round(parseFloat(priceCad || "0") * 100) || 0} />
           <TextInput testID="create-location" style={styles.input} placeholder="Location (optional)" placeholderTextColor={theme.colors.muted} value={location} onChangeText={setLocation} />
           <TextInput testID="create-avail" style={styles.input} placeholder="Availability notes (optional)" placeholderTextColor={theme.colors.muted} value={avail} onChangeText={setAvail} />
 

@@ -8,7 +8,7 @@ import { theme, themed } from "@/src/theme";
 import { Card } from "@/src/ui";
 import { api } from "@/src/api";
 import { toast } from "@/src/toast";
-import { AdminDisputes, AdminReports, AdminMeetupSpots } from "@/src/AdminSafety";
+import { AdminRevenue, AdminDisputes, AdminReports, AdminMeetupSpots } from "@/src/AdminSafety";
 
 export default function Admin() {
   const router = useRouter();
@@ -86,6 +86,7 @@ export default function Admin() {
           }
         </Card>
 
+        <AdminRevenue />
         <AdminDisputes onChange={load} />
         <AdminReports onChange={load} />
         <AdminMeetupSpots />
