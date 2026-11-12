@@ -132,3 +132,6 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Boosts $2.99 / 7 days (POST /listings/{id}/boost, /boosts/{id}/sync), feed: boosted > Pro > verified > newest.
 - GET /api/payments/config serves STRIPE_PUBLISHABLE_KEY (needed for the in-app sheet; without it native falls back to the hosted page). Apple/Google Pay in the sheet need a native build + merchant setup.
 - Backlog: school-only promo codes, scheduled promo starts, per-code reports; admin views of who opened private files; bank-change alerts; expiring view-only links.
+
+## iOS build fix (pod install)
+- @stripe/stripe-react-native 0.81 resolves the Stripe iOS SDK via Swift Package Manager, which requires dynamic frameworks; Expo builds pods statically → `pod install` failed on EAS. The official `@stripe/stripe-react-native` config plugin with `disableSPM: true` (app.json plugins) adds `$StripeDisableSPM = true` to the Podfile so Stripe resolves through CocoaPods. Also set ios.infoPlist.ITSAppUsesNonExemptEncryption=false.

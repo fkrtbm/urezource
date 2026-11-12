@@ -12,7 +12,8 @@
       "bundleIdentifier": "com.emergent.studentmarketplace.sy9vox",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Attach photos to your uRezource listings"
+        "NSPhotoLibraryUsageDescription": "Attach photos to your uRezource listings",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -61,7 +62,14 @@
       "expo-sharing",
       "expo-status-bar",
       "expo-web-browser",
-      "@react-native-vector-icons/ionicons"
+      "@react-native-vector-icons/ionicons",
+      [
+        "@stripe/stripe-react-native",
+        {
+          "disableSPM": true,
+          "enableGooglePay": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
