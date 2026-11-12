@@ -31,19 +31,26 @@ export function ReplyBadge({ minutes }: { minutes?: number | null }) {
 }
 
 /* ---------------------------------------------------------------- earnings preview (mirrors backend fees.py) */
-export function estimateNet(price: number) {
-  const bps = price <= 5000 ? 1500 : price <= 20000 ? 1200 : 1000;
-  const cut = Math.round((price * bps) / 10000);
-  const proc = price > 0 ? Math.round((price * 290) / 10000) + 30 : 0;
-  return { pct: bps / 100, cut, net: Math.max(0, price - cut - Math.floor(proc / 2)) };
+/** What the buyer pays on top of the price (mirrors backend fees.v4_fees). */
+export function buyerFees(price: number, ltype?: string) {
+  const service = price > 0 ? Math.round((price * 300) / 10000) : 0;
+  const protection = ltype === "rental" && price > 0 ? 150 : 0;
+  return { service, protection, total: price + service + protection };
 }
-export function EarnPreview({ cents }: { cents: number }) {
+const RATE_BPS: Record<string, number> = { guide: 2000, service: 1800, rental: 1500 };
+export function estimateNet(price: number, ltype = "service", pro = false) {
+  const bps = pro ? 800 : RATE_BPS[ltype] ?? 1800;
+  const buyer = Math.round((price * Math.min(300, bps)) / 10000);
+  const seller = Math.round((price * bps) / 10000) - buyer;
+  return { pct: (bps - Math.min(300, bps)) / 100, buyerPays: price + buyer, net: Math.max(0, price - seller) };
+}
+export function EarnPreview({ cents, ltype = "service" }: { cents: number; ltype?: string }) {
   const router = useRouter();
   if (!cents) return null;
-  const e = estimateNet(cents);
+  const e = estimateNet(cents, ltype);
   return (
     <Pressable onPress={() => router.push("/(app)/fees" as any)} testID="earn-preview">
-      <Text style={styles.earn}>Students pay {money(cents)} · you&apos;ll earn about <Text style={{ color: theme.colors.success, fontWeight: "800" }}>{money(e.net)}</Text> after the {e.pct}% uRezource fee and processing. <Text style={{ textDecorationLine: "underline" }}>How fees work</Text></Text>
+      <Text style={styles.earn}>Buyers pay {money(e.buyerPays)} (incl. 3% service fee) · you&apos;ll earn <Text style={{ color: theme.colors.success, fontWeight: "800" }}>{money(e.net)}</Text> after the {e.pct}% uRezource seller fee. <Text style={{ textDecorationLine: "underline" }}>How fees work</Text></Text>
     </Pressable>
   );
 }

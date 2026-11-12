@@ -8,7 +8,6 @@ import { theme, themed } from "@/src/theme";
 import { Button, Wordmark, BrandLogo } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { registerForPush } from "@/src/push";
-import { SocialButtons } from "@/src/SocialButtons";
 
 export default function Login() {
   const router = useRouter();
@@ -27,7 +26,8 @@ export default function Login() {
       await authStore.saveToken(data.access_token);
       await authStore.saveUser(data.user);
       registerForPush();
-      if (!data.user.institution_id) router.replace("/(auth)/institution");
+      if (data.user.needs_verification) router.replace("/(auth)/verify");
+      else if (!data.user.institution_id) router.replace("/(auth)/institution");
       else router.replace("/(app)/(tabs)/explore");
     } catch (e: any) { setErr(e.message); }
     finally { setLoading(false); }
@@ -56,7 +56,6 @@ export default function Login() {
 
           <View style={{ marginTop: theme.spacing.lg }}>
             <Button title="Log in" onPress={onSubmit} loading={loading} testID="login-submit-btn" />
-            <View style={{ marginTop: theme.spacing.md }}><SocialButtons /></View>
             <Pressable testID="login-signup-link" onPress={() => router.replace("/(auth)/welcome")} style={{ marginTop: theme.spacing.md, alignItems: "center" }}>
               <Text style={{ color: theme.colors.onSurfaceSecondary }}>
                 New to uRezource? <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700" }}>Sign up</Text>

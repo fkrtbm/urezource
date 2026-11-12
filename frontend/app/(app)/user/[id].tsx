@@ -15,6 +15,7 @@ import { ReportSheet, confirmAction } from "@/src/safety";
 import * as Haptics from "expo-haptics";
 import { Linking } from "react-native";
 import { ReplyBadge } from "@/src/market-ui";
+import { ProBadge } from "@/src/pro";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(0)}`;
 
@@ -56,14 +57,20 @@ export default function PublicProfile() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={styles.name} testID="profile-name">{p.display_name}</Text>
             {p.verified_school && <Ionicons name="shield-checkmark" size={20} color={theme.colors.brandPrimary} />}
+            {p.is_pro ? <ProBadge testID="profile-pro-badge" /> : null}
           </View>
           {p.institution_name ? <Text style={styles.inst}>{p.institution_name}</Text> : null}
           {p.bio ? <Text style={styles.bio}>{p.bio}</Text> : null}
           {p.offer ? <Text style={styles.bio} testID="profile-offer"><Text style={{ fontWeight: "800" }}>What I offer: </Text>{p.offer}</Text> : null}
           {p.skills?.length ? <Text style={[styles.since, { textTransform: "none" }]} testID="profile-skills">{p.skills.join(" · ")}</Text> : null}
           {p.website ? (
-            <Pressable testID="profile-website" onPress={() => confirmAction("You're leaving uRezource", p.website, "Open", () => Linking.openURL(p.website))}>
-              <Text style={[styles.since, { color: theme.colors.brandPrimary, textDecorationLine: "underline", textTransform: "none" }]}>{p.website.replace("https://", "")}</Text>
+            <Pressable testID="profile-website" style={styles.siteBtn} onPress={() => confirmAction("You're leaving uRezource", `Open ${p.website}?`, "Open", () => Linking.openURL(p.website))}>
+              <Ionicons name="globe-outline" size={18} color={theme.colors.brandPrimary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.siteLabel}>Business website</Text>
+                <Text style={styles.siteHost} numberOfLines={1}>{p.website.replace(/^https:\/\//, "").replace(/^www\./, "").split("/")[0]}</Text>
+              </View>
+              <Ionicons name="open-outline" size={16} color={theme.colors.muted} />
             </Pressable>
           ) : null}
           {p.favorites_count ? <Text style={[styles.since, { textTransform: "none" }]} testID="profile-fav-count">♥ {p.favorites_count} student{p.favorites_count > 1 ? "s" : ""} favourited</Text> : null}
@@ -154,6 +161,9 @@ function Section({ title, empty, children }: any) {
 }
 
 const styles = themed(() => ({
+  siteBtn: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 14, marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceSecondary, alignSelf: "stretch" },
+  siteLabel: { fontSize: 12, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
+  siteHost: { fontSize: 15, fontWeight: "700", color: theme.colors.brandPrimary },
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   reportRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, justifyContent: "center" },
   reportText: { color: theme.colors.onSurfaceSecondary, fontSize: 13, fontWeight: "600" },

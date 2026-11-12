@@ -17,7 +17,7 @@ import { Sheet } from "@/src/Sheet";
 import { ReportSheet, SafetyTipsSheet, safetyTipsSeen } from "@/src/safety";
 import { SlotPicker, RentalDatePicker, ProtectionBadge } from "@/src/booking-ui";
 import { OfferCard, MakeOfferSheet } from "@/src/offers";
-import { ReplyBadge, PackagePicker, QuestionsForm, SimilarListings } from "@/src/market-ui";
+import { ReplyBadge, PackagePicker, QuestionsForm, SimilarListings, buyerFees } from "@/src/market-ui";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
 
@@ -133,7 +133,8 @@ export default function ListingDetail() {
 
   const pkg = (listing.packages || []).find((p: any) => p.tier === tier);
   const basePrice = pkg ? pkg.price_cents : listing.price_cents;
-  const total = basePrice; // students pay exactly the listed price
+  const bf = buyerFees(bookOffer ? bookOffer.accepted_cents : basePrice, listing.listing_type);
+  const total = bf.total; // price + 3% service fee (+ $1.50 protection on rentals)
   const questions: string[] = (listing.questions || []).filter((q: string) => q.trim());
   const isOwner = uid === listing.provider_id;
 
@@ -162,6 +163,7 @@ export default function ListingDetail() {
           <Text style={styles.title}>{listing.title}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
             <Text style={styles.price}>{money(listing.price_cents)}</Text>
+            {listing.price_cents > 0 ? <Text style={{ color: theme.colors.onSurfaceSecondary, fontSize: 12 }} testID="listing-no-fee-note">Plus a 3% service fee{listing.listing_type === "rental" ? " and a $1.50 Trust & Protection fee" : ""} at checkout.</Text> : null}
             {listing.rating_count > 0 && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                 <Ionicons name="star" size={14} color={theme.colors.brandSecondary} />
@@ -204,7 +206,9 @@ export default function ListingDetail() {
           {basePrice > 0 && (
             <View style={styles.summaryCard}>
               <Text style={styles.summaryTitle}>Price breakdown</Text>
-              <View style={styles.summaryRow}><Text style={styles.sumText}>{pkg ? `${pkg.name}` : "Subtotal"}</Text><Text style={styles.sumText}>{money(basePrice)}</Text></View>
+              <View style={styles.summaryRow}><Text style={styles.sumText}>{pkg ? `${pkg.name}` : "Subtotal"}</Text><Text style={styles.sumText}>{money(bookOffer ? bookOffer.accepted_cents : basePrice)}</Text></View>
+              <View style={styles.summaryRow}><Text style={styles.sumText}>Service fee (3%)</Text><Text style={styles.sumText} testID="listing-service-fee">{money(bf.service)}</Text></View>
+              {bf.protection ? <View style={styles.summaryRow}><Text style={styles.sumText}>Trust &amp; Protection fee</Text><Text style={styles.sumText} testID="listing-protection-fee">{money(bf.protection)}</Text></View> : null}
               <View style={[styles.summaryRow, { borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm }]}><Text style={[styles.sumText, { fontWeight: "700" }]}>Total</Text><Text style={{ fontWeight: "800", color: theme.colors.brandPrimary, fontSize: 16 }}>{money(total)}</Text></View>
             </View>
           )}
@@ -268,7 +272,10 @@ export default function ListingDetail() {
         <TextInput style={styles.notes} placeholder="Note for the provider (optional)" placeholderTextColor={theme.colors.muted}
           value={notes} onChangeText={setNotes} maxLength={1000} multiline testID="book-notes" />
         {bookOffer ? <Text style={styles.offerText} testID="book-offer-price">Your accepted offer: {money(bookOffer.accepted_cents)}</Text> : null}
-        <Text style={styles.meta}>You won&apos;t be charged yet. Pay after sending the request — uRezource holds the money until it&apos;s done.</Text>
+        {(bookOffer?.accepted_cents || basePrice) > 0 ? (
+          <Text style={styles.meta} testID="book-fee-note">Total at checkout: {money(total)} (includes the 3% service fee{bf.protection ? " and $1.50 Trust & Protection fee" : ""}).</Text>
+        ) : null}
+        <Text style={styles.meta}>You won&apos;t be charged yet. Pay after sending the request.</Text>
         <Button title="Send booking request" onPress={confirmBook} loading={booking} testID="book-confirm-btn" />
       </Sheet>
     </SafeAreaView>

@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"user_id":{"$numberInt":"1"},"provider_id":{"$numberInt":"1"}},"name":"user_id_1_provider_id_1","unique":true}],"uuid":"ef444afc835947b580d474f68c202ddd","collectionName":"favorite_providers","type":"collection"}

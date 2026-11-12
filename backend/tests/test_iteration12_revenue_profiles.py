@@ -51,17 +51,17 @@ class TestFees:
         r = s.get(f"{API}/fees", timeout=15)
         assert r.status_code == 200
         d = r.json()
-        assert [t["percent"] for t in d["tiers"]] == [15, 12, 10]
+        assert [t["percent"] for t in d["tiers"]] == [20, 17.5, 15]  # v3 tiers (iteration 16)
         assert [t["up_to_cents"] for t in d["tiers"]] == [5000, 20000, None]
         assert d["processing"] == {"percent": 2.9, "fixed_cents": 30, "split": "50/50"}
         assert d["instant_payout"] == {"percent": 1.5, "min_cents": 60}
 
     @pytest.mark.parametrize("price,bps,cut,proc", [
-        (4000, 1500, 600, 146),    # 4000*2.9%=116+30
-        (5000, 1500, 750, 175),    # boundary inclusive -> 15%
-        (6000, 1200, 720, 204),    # 174+30
-        (20000, 1200, 2400, 610),  # boundary inclusive -> 12%
-        (25000, 1000, 2500, 755),  # 725+30
+        (4000, 2000, 800, 146),    # 4000*2.9%=116+30 (v3: 20%)
+        (5000, 2000, 1000, 175),   # boundary inclusive -> 20%
+        (6000, 1750, 1050, 204),   # 174+30 (17.5%)
+        (20000, 1750, 3500, 610),  # boundary inclusive -> 17.5%
+        (25000, 1500, 3750, 755),  # 725+30 (15%)
     ])
     def test_preview_math(self, s, price, bps, cut, proc):
         d = s.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=15).json()
@@ -82,8 +82,8 @@ class TestFees:
         b = fees.breakdown(4000, 500)
         # processing on price+tip: 4500*2.9%=130.5->131 (+30)=161 ; provider share 80
         assert b["processing_cents"] == 161 and b["provider_processing_cents"] == 80
-        assert b["net_cents"] == 4000 - 600 - 80 + 500
-        assert b["platform_cut_cents"] == 600  # tip not cut
+        assert b["net_cents"] == 4000 - 800 - 80 + 500
+        assert b["platform_cut_cents"] == 800  # tip not cut (v3 20%)
 
 
 # ---------------------------------------------------------------- profile
@@ -208,7 +208,7 @@ def _first_open_slot(s, lid):
 
 
 class TestBookingFee:
-    @pytest.mark.parametrize("price,fee", [(4000, 600), (6000, 720), (25000, 2500)])
+    @pytest.mark.parametrize("price,fee", [(4000, 800), (6000, 1050), (25000, 3750)])  # v3 tiers
     def test_platform_fee_per_tier(self, s, tok, me, price, fee):
         body = {"title": f"TEST_iter12_{price}_{uuid.uuid4().hex[:5]}", "description": "Clean listing for iteration 12 fee regression tests.",
                 "category_slug": "tutoring", "listing_type": "service", "price_cents": price, "currency": "cad", "photos": [],

@@ -112,3 +112,23 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Stripe Connect refresh/return URLs use secret single-use 30-min tokens (db.connect_link_tokens); expired → friendly 410 page. No uid in URLs.
 - Private uploads: dispute photos (and purpose=dispute|chat uploads) only via signed short-lived links (core.private_file_url) or Bearer of allowed user/admin; others 404. Existing dispute photos migrated at startup. Public images unchanged. (No chat attachments exist in the app yet.)
 - Promo limits: expires_on (Toronto end of day), max_uses, once_per_user, min_amount_cents; uses counted when paid, never returned; open checkouts hold a use (db.discount_holds, unique booking_id + sparse unique ukey for first-booking/once-per-student) released on re-checkout/cancel/decline/24h expiry. Admin edit limits + status/tags.
+
+## Iteration 16 — Simple seller payouts, new commission, business website, verified sign-up
+- Removed stray garbled-name file in /app/frontend that broke the iOS publish tarball.
+- Commission v3: 20% ≤$50, 17.5% ≤$200, 15% over (fees.TIERS); rate locked per booking (cut_bps); legacy bookings use TIERS_V2.
+- Stripe v2 recipient accounts with dashboard "none" (no seller Stripe login); legacy express accounts replaced on next "Get paid". Checkout no longer requires provider payouts; released shares go to payout_status awaiting_bank and pay_waiting() sends them when the seller becomes ready (via /stripe/connect/status). Reminders on first paid booking + money waiting; admin alert after 60 days.
+- Profile "Get paid" card states: not_set_up / checking / needs_more / ready. Earnings shows "Waiting for your bank details".
+- Business website button on public profiles (https only).
+- Verified sign-up: school email (personal mail rejected) + phone (+1, unique) → 6-digit code by email (Resend) or SMS (Twilio Verify; needs TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_VERIFY_SERVICE). (auth)/verify.tsx; (app)/_layout gate on needs_verification.
+
+## Iteration 18 — Clean slate, QA fixes, monetization engine (TESTED)
+- DB wiped to a clean slate (backup in /app/backups/pre_clean_*); only admin@urezource.ca remains. scripts/clean_slate.py. Demo seed code removed.
+- tests/conftest.py: session fixture users (maya/sara/liam, pre-verified, fake payout-ready) + promo codes; deletes everything a test run created. Outdated tests skipped with reasons (OUTDATED map).
+- Fixed: core.get_optional_user passed creds as request (500s on personalised public endpoints); listing/[id] moved into the (app) stack (back-nav jitter); push prompt waits and never stacks; school-email placeholder follows the user's domain.
+- Fees v4 (fees.py): guides 20%, services 18%, rentals 15%, Pro 8%; buyer pays 3% service fee, seller pays the rest; rentals +$1.50 Trust & Protection fee (platform). Discounts capped at the fee minus Stripe processing.
+- Destination charges (transfer_data + application_fee_amount): in-app Stripe payment sheet on native (src/stripePay.native.ts, POST /bookings/{id}/payment-sheet), hosted Checkout on web. Seller payout accounts set to MANUAL payouts; release → flush_payouts() sends the released share to the bank (Payment Protection kept). Refunds use reverse_transfer + refund_application_fee.
+- Gating: paid listings of sellers who aren't payout-ready → status pending_payouts (max 3 drafts, hidden, owner-only), auto-published when ready; booking an unready seller → 409. Role switch to a seller role prompts payout setup.
+- uRezource Pro $7.99 CAD/mo (routes/billing.py, Stripe Billing hosted Checkout, lookup key urezource_pro_monthly_cad_799): 8% rate, Pro badge (src/pro.tsx), ranked above free listings. Cancel at period end / resume.
+- Boosts $2.99 / 7 days (POST /listings/{id}/boost, /boosts/{id}/sync), feed: boosted > Pro > verified > newest.
+- GET /api/payments/config serves STRIPE_PUBLISHABLE_KEY (needed for the in-app sheet; without it native falls back to the hosted page). Apple/Google Pay in the sheet need a native build + merchant setup.
+- Backlog: school-only promo codes, scheduled promo starts, per-code reports; admin views of who opened private files; bank-change alerts; expiring view-only links.

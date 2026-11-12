@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"listing_id":{"$numberInt":"1"},"buyer_id":{"$numberInt":"1"},"status":{"$numberInt":"1"}},"name":"listing_id_1_buyer_id_1_status_1"}],"uuid":"839a115bbe004af5b2dd92484d6b1198","collectionName":"offers","type":"collection"}

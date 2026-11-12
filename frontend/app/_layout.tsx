@@ -107,7 +107,6 @@ export default function RootLayout() {
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(app)" />
-          <Stack.Screen name="listing/[id]" options={{ presentation: "card" }} />
         </Stack>
         </ToastProvider>
       </SafeAreaProvider>

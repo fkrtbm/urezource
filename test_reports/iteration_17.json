@@ -1,0 +1,52 @@
+{
+  "summary": "Iteration 17 retest of the iteration-16 fixes. Backend: new tests/test_iteration17_verify_payout_fixes.py has 14 tests and all pass; the iteration16 suite still passes 21/21. Fix 1 works: after a code is sent, logging in again and opening /verify shows the code step with the sent-to address and a running 'Resend code in 38s' countdown, and the code 123456 verifies and goes to the institution screen. Fix 2 works: the phone is stored as pending_phone; a second unverified sign-up with the same phone is allowed; after one account verifies, the other's check gets 409 and a new sign-up gets 409; school email duplicates get 409 'That school email is already used by another account'. Fix 3 works (Stripe faked in-process): _sweep_waiting pays ready sellers and leaves not-ready ones waiting, and the account.updated webhook pays waiting shares. Fix 4 works: a tip on awaiting_bank adds to payout_cents. Fix 6 works: /verify/start has a 20/3600 limit. Fix 7 works: the gate calls /auth/me once, and the one extra call seen during 5 tab switches comes from the profile screen's own fetch. Regression passed: the signup→verify→institution→explore flow; an unverified user deep-linking to /bookings is sent to /verify; the get-paid card shows 'Not set up' with setup text and 'Add bank details'; the Business website button shows a confirm dialog. NEW issues: (1) HIGH: a legacy unverified account that still holds `phone` makes /verify/check return 500 (DuplicateKeyError) for the real owner (1 such user is in the DB now). (2) The per-IP rate limit trusts a client-supplied X-Forwarded-For, so it can be bypassed (proved on signup). (3) The verified-signup gate is client-only, so an unverified token can create listings. (4) login.tsx still sends unverified users without an institution to /institution before /verify. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/verify/check", "issue": "500 DuplicateKeyError (unique index phone_1). Users created before Fix 2 still have `phone` set without being verified (e.g. t27040@mail.utoronto.ca holds +14165551844). assert_phone_free now ignores them, so the real owner passes the checks but update_one({phone}) breaks the unique index. Reproduced with tests/repro_legacy_phone_dup.py. Fix: migrate unverified users' phone → pending_phone ($unset phone) in seed/startup, and/or in verify_check $unset phone on unverified holders before setting it, and catch DuplicateKeyError → 409.", "priority": "HIGH"},
+      {"endpoint": "core.client_key (all rate_limit deps incl. /auth/verify/start, /auth/signup, login brute-force guard)", "issue": "The IP comes from the leftmost X-Forwarded-For value, which the client controls. Proof: 31 signups with XFF 198.51.100.7 → the 31st gets 429; the next call with XFF 198.51.100.8 → 400 (not limited). So the 20/hour verify/start limit and the login lockout can be bypassed by rotating the header. Use the rightmost IP added by the ingress (or a trusted-proxy count) instead of the first.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "All write APIs (e.g. POST /api/listings)", "issue": "The verified-signup gate is only in the frontend ((app)/_layout). An unverified token (needs_verification=true) created a listing with 200. Add a backend dependency that blocks unverified non-admin users from write endpoints (listings, bookings, messages, offers)."},
+      {"endpoint": "POST /api/verify/send-code (community.py legacy school-verify)", "issue": "No rate limit or resend cooldown, and the school email is not checked for uniqueness. It is another way to send code emails to any school address and get around the /auth/verify/start limits."},
+      {"endpoint": "POST /api/auth/verify/check", "issue": "pending_phone is not $unset after success, so a stale pending_phone stays on the user."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Login of an unverified user", "issue": "login.tsx:30 still routes users with no institution to /(auth)/institution before /verify (the iteration16 item was only fixed in the index.tsx Google path). Observed: login → /institution. It should be: if data.user.needs_verification → /(auth)/verify.", "affected_testIDs": ["login-submit-btn"]}
+    ],
+    "design_issues": [
+      {"screen": "index.tsx cold boot", "issues": ["With a stored token, an unverified user boots to /explore first and is then redirected to /verify (explore flashes). index.tsx could check the cached user.needs_verification before replacing to explore."]},
+      {"screen": "Profile → My listings (maya demo)", "issues": ["Maya's profile lists many leftover TEST_iter* listings (status removed/deleted) from earlier test runs. This is test pollution on the demo account and should be cleaned up."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration17_verify_payout_fixes.py", "/app/backend/tests/repro_legacy_phone_dup.py", "/app/backend/tests/probe_xff_ratelimit.py", "/app/test_reports/pytest/iteration17.xml"],
+  "action_items": [
+    "HIGH: Migrate legacy unverified users' `phone` → `pending_phone` and make verify_check robust: unset `phone` on unverified holders and map DuplicateKeyError to 409 (currently 500)",
+    "HIGH: core.client_key must not trust the client-supplied leftmost X-Forwarded-For; use the ingress-appended (rightmost) IP",
+    "Add a backend guard that rejects unverified (needs_verification) users on write endpoints; the gate is client-only today",
+    "Rate-limit / cooldown the legacy POST /api/verify/send-code (community.py) and check school-email uniqueness there, or remove it",
+    "login.tsx: route needs_verification users to /(auth)/verify before /(auth)/institution",
+    "Minor: $unset pending_phone after verify; use the cached user in index.tsx to avoid the explore flash; clean up the TEST_iter* listings on maya"
+  ],
+  "critical_code_review_comments": [
+    "verify.tsx resume logic is correct: code_sent → step 'code', wait=resend_in, sentTo=school_email (or masked phone for sms).",
+    "_sweep_waiting runs every 600s and only touches providers with awaiting_bank bookings, stripe_account_id and stripe_dashboard_none; StripeError → skipped without changing state. Good.",
+    "account.updated sets v1 flags, then refresh_payout_ready overwrites stripe_payouts_enabled with the v2 transfers state. This is consistent for v2 recipients.",
+    "The profile tab fetches /auth/me itself on focus, which is separate from the gate."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration17_verify_payout_fixes.py (new)",
+    "/app/backend/tests/repro_legacy_phone_dup.py (new)",
+    "/app/backend/tests/probe_xff_ratelimit.py (new)",
+    "/app/backend/tests/set_code17.py (new helper)"
+  ],
+  "success_rate": {"backend": "100% of the requested fix tests (14/14 + 21/21 regression); 2 new HIGH issues found outside the test scope", "frontend": "~90% (all requested flows work; login order still wrong for unverified users)"},
+  "seed_data_creation": "TEST_it17 users, bookings, signup_codes and stripe_events were created and deleted. The UI users test_it17ui_* and one listing were deleted. 4 real verify/start emails were sent.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && export EXPO_PUBLIC_BACKEND_URL=$(grep EXPO_PUBLIC_BACKEND_URL /app/frontend/.env|cut -d= -f2) && set -a && . ./.env && set +a && pytest tests/test_iteration17_verify_payout_fixes.py tests/test_iteration16_payouts_verify_signup.py -n0. UI verify: after verify-send, run `python tests/set_code17.py <email>` to set the code to 123456, then type it into verify-code-input. The tab bar testIDs are tab-explore/guides/bookings/messages/profile. Maya: don't tap Add bank details.",
+  "rca_of_issue": "verify/check 500: Fix 2 changed assert_phone_free to only count contact_verified users, but users that existed before the fix still have `phone` set, and the unique index users.phone_1 (partial on string) still counts them. The check passes, then $set phone violates the index → DuplicateKeyError → 500. Repro: tests/repro_legacy_phone_dup.py (prints 'check status: 500'). Mitigation: a migration that moves unverified phone to pending_phone, plus defensive handling in verify_check."
+}

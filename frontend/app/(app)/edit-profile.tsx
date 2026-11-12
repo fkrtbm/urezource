@@ -62,7 +62,7 @@ export default function EditProfile() {
               onSubmitEditing={() => { const s = skill.trim(); if (s && !skills.includes(s)) setSkills([...skills, s]); setSkill(""); }} testID="edit-skill-input" />
           )}
         </View>
-        <Field label="Website (optional)" value={f.website} onChange={set("website")} max={200} testID="edit-website" placeholder="https://" />
+        <Field label="Business website (optional)" value={f.website} onChange={set("website")} max={200} testID="edit-website" placeholder="https://your-site.ca" />
         {err ? <Text style={styles.err} testID="edit-profile-error">{err}</Text> : null}
         <Button title="Save profile" onPress={save} loading={busy} testID="edit-profile-save" />
       </ScrollView>

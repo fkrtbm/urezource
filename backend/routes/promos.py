@@ -123,7 +123,7 @@ async def quote_discount(b: dict, user: dict, code: Optional[str]) -> dict:
     """Best single discount for this booking (promo code vs first booking — they don't stack)."""
     await _release_expired_holds()
     price = int(b["amount_cents"])
-    cap = fees.max_discount(price) if b.get("fee_model") == "v2" else 0
+    cap = fees.discount_cap(b)
     options = []
     first = await _first_eligible(b, user)
     if first:

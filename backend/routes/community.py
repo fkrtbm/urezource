@@ -1,6 +1,8 @@
 """Community & misc: catalog, public profiles, notifications, reports, support, leaderboard, push, student verification, uploads, AI match."""
 from __future__ import annotations
 
+import fees
+
 import random
 from datetime import timedelta
 
@@ -9,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
 from fastapi.responses import Response
 from fastapi.concurrency import run_in_threadpool
 
-from core import db, logger, now, as_utc, make_id, strip_id, public_user, get_current_user, get_optional_user, safe_regex, APP_NAME, private_file_url, valid_file_sig
+from core import db, logger, now, as_utc, make_id, strip_id, public_user, get_current_user, get_optional_user, safe_regex, APP_NAME, private_file_url, valid_file_sig, rate_limit
 from routes.guides import public_guide
 from institutions_seed import PROVINCES
 from models import SupportIn, RegisterPushIn, SendCodeIn, VerifyCodeIn, AIRequestIn
@@ -54,7 +56,7 @@ async def get_public_profile(user_id: str):
                                       {"$group": {"_id": None, "avg": {"$avg": "$rating"}, "n": {"$sum": 1}}}]).to_list(1)
     completed = await db.bookings.count_documents({"provider_id": user_id, "status": {"$in": ["completed", "reviewed"]}})
     return {
-        **public_user(u), "listings": listings, "guides": guides, "reviews": reviews,
+        **public_user(u), "is_pro": fees.is_pro(u), "listings": listings, "guides": guides, "reviews": reviews,
         "stats": {"rating_avg": round(agg[0]["avg"], 2) if agg else 0.0, "rating_count": agg[0]["n"] if agg else 0,
                   "listings": len(listings), "guides": len(guides), "completed_bookings": completed,
                   "reply_minutes": u.get("reply_minutes") if (u.get("reply_count") or 0) >= 3 else None},
@@ -144,9 +146,14 @@ KNOWN_SCHOOL_DOMAINS = {
 }
 
 
-@router.post("/verify/send-code")
+@router.post("/verify/send-code", dependencies=[rate_limit(10, 3600)])
 async def send_school_code(body: SendCodeIn, user: dict = Depends(get_current_user)):
     email = body.school_email.lower().strip()
+    prev = await db.verify_codes.find_one({"user_id": user["id"]})
+    if prev and prev.get("created_at") and (now() - as_utc(prev["created_at"])).total_seconds() < 60:
+        raise HTTPException(429, "Please wait a minute before asking for another code")
+    if await db.users.find_one({"verified_school_email": email, "id": {"$ne": user["id"]}}):
+        raise HTTPException(409, "That school email is already used by another account")
     domain = email.split("@")[-1]
     is_edu = domain.endswith(".edu") or ".edu." in domain
     is_known = domain in KNOWN_SCHOOL_DOMAINS or any(domain.endswith("." + d) for d in KNOWN_SCHOOL_DOMAINS)

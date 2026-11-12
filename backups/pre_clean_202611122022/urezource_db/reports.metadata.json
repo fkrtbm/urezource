@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"subject_user_id":{"$numberInt":"1"},"created_at":{"$numberInt":"-1"}},"name":"subject_user_id_1_created_at_-1"}],"uuid":"5bd1c8af14024f04ac55fc27344e3848","collectionName":"reports","type":"collection"}

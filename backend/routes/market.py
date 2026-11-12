@@ -219,8 +219,8 @@ async def fee_info():
 
 
 @router.get("/fees/preview")
-async def fee_preview(price_cents: int = 0):
-    return fees.breakdown(max(0, min(price_cents, 10_000_000)))
+async def fee_preview(price_cents: int = 0, listing_type: str = "service", pro: bool = False):
+    return fees.v4_quote(max(0, min(price_cents, 10_000_000)), listing_type, pro)
 
 
 @router.post("/earnings/instant-payout")
@@ -250,7 +250,7 @@ async def payout_history(user: dict = Depends(get_current_user)):
 
 
 async def _revenue_rows() -> list[dict]:
-    return await db.bookings.find({"fee_model": "v2", "payment_status": {"$in": ["paid", "partially_refunded"]}},
+    return await db.bookings.find({"fee_model": {"$in": ["v2", "v4"]}, "payment_status": {"$in": ["paid", "partially_refunded"]}},
                                   {"_id": 0, "timeline": 0, "answers": 0}).to_list(20000)
 
 
@@ -271,7 +271,7 @@ async def admin_revenue(admin: dict = Depends(require_admin)):
                 out["today"] += earned
         out["processing_cents"] += bd["platform_processing_cents"]
         out["net_cents"] += bd["platform_net_cents"]
-        if b.get("payout_status") in ("held", "disputed", "releasing"):
+        if b.get("payout_status") in ("held", "disputed", "releasing", "awaiting_bank"):
             out["held_for_providers_cents"] += bd["net_cents"]
     return out
 

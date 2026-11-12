@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Text, Pressable, Platform } from "react-native";
+import { Text, Pressable, Platform, View } from "react-native";
 import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@react-native-vector-icons/ionicons";
@@ -43,7 +43,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     return () => sub();
   }, []);
 
-  const top = Math.max(insets.top, 12) + 4;
+  const top = Math.max(insets.top, 12) + 16; // clear the Dynamic Island / status bar and the back arrow row
   return (
     <Ctx.Provider value={{ offline }}>
       {children}
@@ -55,10 +55,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       )}
       {items.map((t, i) => (
         <Animated.View key={t.id} entering={FadeInUp} exiting={FadeOutUp} style={[styles.toast, { top: top + (offline ? 44 : 0) + i * 56 }]} testID={`toast-${t.kind}`}>
-          <Pressable onPress={() => setItems((p) => p.filter((x) => x.id !== t.id))} style={styles.toastInner}>
+          <Pressable onPress={() => setItems((p) => p.filter((x) => x.id !== t.id))} style={styles.toastInner} accessibilityLabel="Dismiss">
             <Ionicons name={t.kind === "success" ? "checkmark-circle" : t.kind === "error" ? "alert-circle" : "information-circle"} size={18}
               color={t.kind === "success" ? theme.colors.success : t.kind === "error" ? theme.colors.error : theme.colors.brandPrimary} />
             <Text style={styles.toastText} numberOfLines={3}>{t.text}</Text>
+            <View style={styles.close}><Ionicons name="close" size={16} color={theme.colors.onSurfaceSecondary} /></View>
           </Pressable>
         </Animated.View>
       ))}
@@ -69,7 +70,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 const styles = themed(() => ({
   offline: { position: "absolute", left: 16, right: 16, height: 36, borderRadius: theme.radius.pill, backgroundColor: theme.colors.brandSecondary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, zIndex: 1000 },
   offlineText: { fontSize: 12, fontWeight: "700", color: theme.colors.onBrandSecondary },
-  toast: { position: "absolute", left: 16, right: 16, zIndex: 1001 },
+  toast: { position: "absolute", left: 24, right: 24, zIndex: 1001 },
+  close: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.surfaceSecondary },
   toastInner: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceTertiary, borderWidth: 1, borderColor: theme.colors.borderStrong },
   toastText: { flex: 1, fontSize: 13, fontWeight: "600", color: theme.colors.onSurface },
 }));

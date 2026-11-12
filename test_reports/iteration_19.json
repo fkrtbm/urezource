@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 19: I retested the fixes made after iteration 18. Every requested fix passed. New file tests/test_iteration19_fee_ui_escrow_payouts.py: 8/8 PASS. It covers discount_cap v4 ($50 service → 721), the pk_test_ publishable key, payment-sheet and checkout returning 409 'Couldn't start payment', pro/sync and pro/cancel returning 409, old boosted listings in the feed (305 newer filler listings, the old unboosted control listing excluded), pending_payouts visibility (404 for anonymous and other users, 200 for owner and admin), and destination-charge release with Stripe faked in-process. On release, no Transfer is created, the payout is min(owed, available) = 3000 and the counter goes to 1250. A second flush pays 1250 and the counter goes to 0. ensure_manual_payouts calls Account.modify once and sets payout_schedule_manual. Full regression: 281 passed, 56 skipped, 1 failed. The failure is the known order-dependent test_iteration7 forgot-password rate-limit test. Frontend (390x844, web): the listing detail fee note, the Price breakdown ($50 service: $1.50 fee, $51.50 total; $20 rental: $0.60 + $1.50, $22.10 total) and book-fee-note on both all pass. My Listings passes: the pending_payouts status is shown in the warning colour with no Pause or Boost button, and Boost (44px tall) on a live listing opens checkout.stripe.com in a new tab. The checkout wallet hint shows 'on Stripe's secure page'. A pending draft opened by another user shows 'Listing unavailable'. DB cleaned: only admin remains, plus static collections (institutions, categories, meetup_spots, meta).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "flush_payouts (routes/bookings.py:248-269)", "issue": "Not atomic. It reads released_unpaid_cents, calls Stripe, then runs $inc -amt. If two flushes overlap (two releases, or a release plus release_loop), both read the same owed amount. If they use the same idempotency key, Stripe sends one payout but the counter is decremented twice and goes negative. If the keys differ, both payouts go through and the seller is overpaid. Fix: claim the amount atomically first (find_one_and_update with released_unpaid_cents >= amt, $inc -amt) and restore it if Stripe fails, or use a per-provider lock."},
+      {"endpoint": "ensure_manual_payouts / _prepare_payment", "issue": "The manual payout schedule is set only from connect_status and refresh_payout_ready, and a failed Account.modify is only logged. A seller marked ready before this deploy, or one whose modify failed, can receive a destination charge while their payouts are still automatic. Stripe would then send the money to their bank before the booking completes, which bypasses escrow. Fix: check payout_schedule_manual (or call ensure_manual_payouts) in _prepare_payment for v4 bookings, refuse with 409 if it isn't set, and backfill existing ready sellers."},
+      {"endpoint": "GET /api/listings/{id}/similar", "issue": "For a pending_payouts base listing it still returns 200 with alternatives, while GET /listings/{id} returns 404. This doesn't leak the draft's details. Low priority."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "listing/[id].tsx Price breakdown with an accepted offer", "issue": "bf and total use bookOffer.accepted_cents, but the Subtotal row (line 209) shows basePrice. Subtotal + fee then doesn't add up to Total when booking from an offer. Not reproduced in the UI: code review only.", "testID": "listing-service-fee", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "My Listings", "issues": ["The 'Waiting for payout setup' status (warning rgb(232,178,85)) and 'Live' (rgb(94,190,114)) are 13px text on a near-white card, roughly 1.9:1 and 2.3:1 contrast, below WCAG AA 4.5:1. The orange Boost text (brandSecondary) is similar. Use darker shades for text."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration19_fee_ui_escrow_payouts.py", "/app/backend/tests/seed_iter19_ui.py", "/app/test_reports/pytest/pytest_iter19.xml"],
+  "action_items": [
+    "MEDIUM: Make flush_payouts atomic: claim the counter before Payout.create, roll it back on failure, or use a per-provider lock.",
+    "MEDIUM: Fail closed on escrow. Require payout_schedule_manual (or call ensure_manual_payouts) before creating a v4 destination charge, and backfill sellers who were already payout-ready.",
+    "LOW: listing detail with an accepted offer: show the offer price in the Subtotal row so the breakdown adds up.",
+    "LOW: Use darker text colours for the warning, success and boost status text on My Listings.",
+    "LOW (tests): test_iteration7 forgot-password rate-limit is order-dependent because the per-IP bucket is shared. Use a unique X-Forwarded-For last hop or run it first. Also, async listing moderation writes moderation_log docs after the conftest teardown, so a few leftovers appear (I deleted 6 by user_id)."
+  ],
+  "critical_code_review_comments": [
+    "release_funds for destination charges: the payout_status=paid_out notification says the money is 'on its way' even when flush_payouts returns 0 (balance still pending at Stripe). The release loop retries every 10 min, which is acceptable.",
+    "refund_funds after a destination release + payout: reverse_transfer can take the connected account negative (the platform is liable). This is a business decision; make sure admin refunds after payout are intended.",
+    "routes/bookings.py is 1068 lines (>700). Consider splitting the Stripe Connect / payouts code into its own module."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration19_fee_ui_escrow_payouts.py (new)", "/app/backend/tests/seed_iter19_ui.py (new)"],
+  "success_rate": {"backend": "100% of the requested retests (8/8). Full suite: 281 passed / 1 failed (known flaky) / 56 skipped", "frontend": "100% (all 4 requested UI checks)"},
+  "seed_data_creation": "I created TEST_it19 seller and buyer users, 3 listings, 1 booking and 1 pending boost (a real Stripe test Checkout session, not paid) for the UI checks, and deleted them all by id with seed_iter19_ui.py clean. pytest data was removed by the conftest teardown. I also deleted 6 leftover moderation_log docs that belonged to deleted test users. Admin is untouched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Don't run UI seeding while the full pytest suite is running: the conftest teardown deletes every doc created during the session, and some suites remove or moderate listings. Run: cd /app/backend && export EXPO_PUBLIC_BACKEND_URL=... && set -a && . ./.env && set +a && pytest tests -n0 -q (about 4.5 min). UI seed: python tests/seed_iter19_ui.py seed|clean (ids are kept in /tmp/seed19.json). Booking from a listing first shows the safety-tips sheet: tap safety-tips-continue before book-fee-note appears."
+}

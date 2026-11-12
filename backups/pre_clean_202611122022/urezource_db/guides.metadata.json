@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"status":{"$numberInt":"1"},"tags":{"$numberInt":"1"}},"name":"status_1_tags_1"}],"uuid":"dab734481dce4c6490fa88fd5f1dd275","collectionName":"guides","type":"collection"}

@@ -93,7 +93,7 @@ class TestCheckoutStripeErrorReleasesHold:
             sid = (await db.bookings.find_one({"id": b["id"]})).get("stripe_checkout_session_id")
             return status, detail, pc.get("held", 0), n, sid
         status, detail, held, n, sid = in_proc(go)
-        assert status == 502 and detail.startswith("Couldn't start checkout"), (status, detail)
+        assert status == 409 and detail.startswith("Couldn't start payment"), (status, detail)
         assert held == 0 and n == 0, (held, n)
         assert sid is None
         # the single-use code is still usable by someone else (quote via HTTP)
@@ -120,7 +120,7 @@ class TestCheckoutStripeErrorReleasesHold:
             finally:
                 restore()
             return status, await db.discount_holds.count_documents({"user_id": uid})
-        assert in_proc(go) == (502, 0)
+        assert in_proc(go) == (409, 0)
 
     def test_success_path_keeps_hold(self, tok):
         t, uid = t14._signup("se4")

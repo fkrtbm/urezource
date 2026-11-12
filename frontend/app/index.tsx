@@ -32,7 +32,7 @@ export default function Index() {
           }
           if (user) {
             registerForPush();
-            router.replace(user.institution_id ? "/(app)/(tabs)/explore" : "/(auth)/institution");
+            router.replace(user.needs_verification ? "/(auth)/verify" : user.institution_id ? "/(app)/(tabs)/explore" : "/(auth)/institution");
             return;
           }
         } catch (e: any) {

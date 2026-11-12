@@ -1,0 +1,1820 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="3" failures="78" skipped="13" tests="309" time="197.089" timestamp="2026-11-12T20:51:38.371316+00:00" hostname="agent-env-69380898-736f-40d0-b5ed-35da0ac1f3a8"><testcase classname="tests.backend_test.TestAuth" name="test_signup_new_user" time="0.473" /><testcase classname="tests.backend_test.TestAuth" name="test_login_demo" time="0.142" /><testcase classname="tests.backend_test.TestAuth" name="test_login_wrong_password" time="0.127" /><testcase classname="tests.backend_test.TestAuth" name="test_me" time="0.207" /><testcase classname="tests.backend_test.TestAuth" name="test_me_unauth" time="0.092" /><testcase classname="tests.backend_test.TestAuth" name="test_patch_me" time="2.008" /><testcase classname="tests.backend_test.TestReference" name="test_provinces" time="0.081" /><testcase classname="tests.backend_test.TestReference" name="test_categories" time="0.083" /><testcase classname="tests.backend_test.TestReference" name="test_institutions_search" time="0.085" /><testcase classname="tests.backend_test.TestReference" name="test_institutions_province" time="0.465" /><testcase classname="tests.backend_test.TestListings" name="test_list_listings" time="0.078" /><testcase classname="tests.backend_test.TestListings" name="test_list_with_filter" time="0.090" /><testcase classname="tests.backend_test.TestListings" name="test_create_and_get" time="1.212" /><testcase classname="tests.backend_test.TestFavorites" name="test_toggle_favorite" time="0.243"><skipped type="pytest.skip" message="no listings seeded">/app/backend/tests/backend_test.py:166: no listings seeded</skipped></testcase><testcase classname="tests.backend_test.TestBookings" name="test_booking_flow" time="0.150"><skipped type="pytest.skip" message="no bookable listing">/app/backend/tests/backend_test.py:207: no bookable listing</skipped></testcase><testcase classname="tests.backend_test.TestBookings" name="test_booking_cancel" time="0.154"><skipped type="pytest.skip" message="no bookable listing">/app/backend/tests/backend_test.py:243: no bookable listing</skipped></testcase><testcase classname="tests.backend_test.TestMessages" name="test_send_and_list" time="0.419" /><testcase classname="tests.backend_test.TestGuides" name="test_list_guides" time="0.075" /><testcase classname="tests.backend_test.TestGuides" name="test_get_guide" time="0.097"><skipped type="pytest.skip" message="no guides">/app/backend/tests/backend_test.py:276: no guides</skipped></testcase><testcase classname="tests.backend_test.TestGuides" name="test_create_guide" time="0.205" /><testcase classname="tests.backend_test.TestReports" name="test_create_report" time="0.073"><skipped type="pytest.skip" message="no listings">/app/backend/tests/backend_test.py:290: no listings</skipped></testcase><testcase classname="tests.backend_test.TestAI" name="test_ai_match" time="2.313" /><testcase classname="tests.backend_test.TestAdmin" name="test_admin_stats" time="0.192" /><testcase classname="tests.backend_test.TestAdmin" name="test_admin_users" time="0.079" /><testcase classname="tests.backend_test.TestAdmin" name="test_admin_reports" time="0.085" /><testcase classname="tests.backend_test.TestAdmin" name="test_admin_ai_unmatched" time="0.081" /><testcase classname="tests.backend_test.TestAdmin" name="test_admin_forbidden_for_user" time="0.075" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestOffersValidation" name="test_own_listing_rejected" time="1.817" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestOffersValidation" name="test_free_listing_rejected" time="0.597" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestOffersValidation" name="test_at_or_above_list_rejected" time="0.190" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestOffersValidation" name="test_min_amount_enforced" time="0.201" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestOffersFlow" name="test_full_offer_counter_accept_and_book" time="1.256"><failure message="AssertionError: {&quot;detail&quot;:&quot;This seller is still finishing their payout setup. Please try again soon.&quot;}&#10;assert 409 == 200&#10; +  where 409 = &lt;Response [409]&gt;.status_code">self = &lt;test_iteration10_offers_saved_searches.TestOffersFlow object at 0xffc7613b3750&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzA4LCJleHAiOjE3OTUxMjE1MDgsInZlciI6MH0.ydu7teTDZyP4YBdpuPVbCMidaCeMQb6VqfkKcttZXoo'}
+me = {'admin': {'id': 'fc82baac-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Adm...6bddbd3-ad6f-4713-b69e-80546b389891', 'email': 'liam@urezource.ca', 'display_name': 'Liam Patel', 'role': 'user', ...}}
+maya_listing = 'dc4be76b-06b2-48ec-bb7e-88f8bc729943'
+
+    def test_full_offer_counter_accept_and_book(self, tokens, me, maya_listing):
+        # Clear sara's existing open offers on this listing (defensive)
+        existing = requests.get(f"{API}/offers?role=buyer&amp;listing_id={maya_listing}",
+                                headers=_hdr(tokens["sara"]), timeout=15).json()
+        for o in existing:
+            if o.get("status") in ("pending", "accepted"):
+                requests.post(f"{API}/offers/{o['id']}/decline", headers=_hdr(tokens["sara"]), timeout=15)
+    
+        # 1) Sara → offer $20 ($30 list)
+        r = requests.post(f"{API}/listings/{maya_listing}/offers",
+                          json={"amount_cents": 2000, "message": "Interested!"},
+                          headers=_hdr(tokens["sara"]), timeout=15)
+        assert r.status_code == 200, r.text
+        off = r.json()
+        oid = off["id"]
+        assert off["status"] == "pending"
+        assert off["turn"] == me["maya"]["id"]
+        assert off["amount_cents"] == 2000
+    
+        # 2) Duplicate open offer by sara → 409
+        r2 = requests.post(f"{API}/listings/{maya_listing}/offers",
+                           json={"amount_cents": 2100}, headers=_hdr(tokens["sara"]), timeout=15)
+        assert r2.status_code == 409
+    
+        # 3) Sara (wrong-turn) tries to counter → 409
+        r3 = requests.post(f"{API}/offers/{oid}/counter", json={"amount_cents": 2200},
+                           headers=_hdr(tokens["sara"]), timeout=15)
+        assert r3.status_code == 409
+    
+        # 4) Maya counter above list → 400
+        r4 = requests.post(f"{API}/offers/{oid}/counter", json={"amount_cents": 3100},
+                           headers=_hdr(tokens["maya"]), timeout=15)
+        assert r4.status_code == 400
+    
+        # 5) Maya counters $25
+        r5 = requests.post(f"{API}/offers/{oid}/counter", json={"amount_cents": 2500},
+                           headers=_hdr(tokens["maya"]), timeout=15)
+        assert r5.status_code == 200
+        assert r5.json()["turn"] == me["sara"]["id"]
+        assert r5.json()["amount_cents"] == 2500
+    
+        # 6) Sara accepts
+        r6 = requests.post(f"{API}/offers/{oid}/accept", headers=_hdr(tokens["sara"]), timeout=15)
+        assert r6.status_code == 200
+        acc = r6.json()
+        assert acc["status"] == "accepted"
+        assert acc["accepted_cents"] == 2500
+    
+        # 7) Booking at accepted price (gear → no slot needed; omit scheduled_at)
+        rb = requests.post(f"{API}/bookings",
+                           json={"listing_id": maya_listing, "offer_id": oid},
+                           headers=_hdr(tokens["sara"]), timeout=15)
+&gt;       assert rb.status_code == 200, rb.text
+E       AssertionError: {"detail":"This seller is still finishing their payout setup. Please try again soon."}
+E       assert 409 == 200
+E        +  where 409 = &lt;Response [409]&gt;.status_code
+
+tests/test_iteration10_offers_saved_searches.py:181: AssertionError</failure></testcase><testcase classname="tests.test_iteration10_offers_saved_searches.TestOffersFlow" name="test_decline_buyer_waiting_becomes_withdrawn" time="0.291" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestOffersFlow" name="test_seller_decline_sets_declined" time="0.284" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestBookingWithOffer" name="test_pending_offer_book_rejected" time="0.417" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestSavedSearches" name="test_empty_rejected" time="0.176" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestSavedSearches" name="test_create_dedupe_list_delete" time="0.745" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestSavedSearchAlerts" name="test_match_live_listing_notifies" time="1.632" /><testcase classname="tests.test_iteration10_offers_saved_searches.TestSavedSearchAlerts" name="test_non_matching_does_not_notify" time="2.976" /><testcase classname="tests.test_iteration11_packages_similar_reply.TestPackagesAndQuestions" name="test_create_listing_with_packages_and_questions" time="0.744" /><testcase classname="tests.test_iteration11_packages_similar_reply.TestPackagesAndQuestions" name="test_patch_listing_updates_packages_and_questions" time="0.303" /><testcase classname="tests.test_iteration11_packages_similar_reply.TestPackagesAndQuestions" name="test_booking_without_package_tier_is_400" time="0.131"><failure message="AssertionError: {&quot;detail&quot;:&quot;Listing not found&quot;}&#10;assert 404 == 400&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration11_packages_similar_reply.TestPackagesAndQuestions object at 0xffc7613c9790&gt;
+users = {'maya': {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiL...b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzE5LCJleHAiOjE3OTUxMjE1MTksInZlciI6MH0.-p5U63cj7C3eJCWMzwmBd8s8xrRP84fjgAzhpQbOf2k'}}}
+created_ids = {'listings': ['e851f98a-7f19-4fd0-9085-a8ce364f0d7d'], 'bookings': [], 'offers': [], 'listing_with_pkgs': 'e851f98a-7f19-4fd0-9085-a8ce364f0d7d'}
+
+    def test_booking_without_package_tier_is_400(self, users, created_ids):
+        sara = users["sara"]
+        lid = created_ids["listing_with_pkgs"]
+        r = requests.post(f"{API}/bookings",
+                          json={"listing_id": lid,
+                                "answers": ["Math", "First year"]},
+                          headers=sara["headers"], timeout=20)
+&gt;       assert r.status_code == 400, r.text
+E       AssertionError: {"detail":"Listing not found"}
+E       assert 404 == 400
+E        +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration11_packages_similar_reply.py:122: AssertionError</failure></testcase><testcase classname="tests.test_iteration11_packages_similar_reply.TestPackagesAndQuestions" name="test_booking_with_blank_answers_is_400" time="0.159"><failure message="AssertionError: {&quot;detail&quot;:&quot;Listing not found&quot;}&#10;assert 404 == 400&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration11_packages_similar_reply.TestPackagesAndQuestions object at 0xffc7613c9b50&gt;
+users = {'maya': {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiL...b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzE5LCJleHAiOjE3OTUxMjE1MTksInZlciI6MH0.-p5U63cj7C3eJCWMzwmBd8s8xrRP84fjgAzhpQbOf2k'}}}
+created_ids = {'listings': ['e851f98a-7f19-4fd0-9085-a8ce364f0d7d'], 'bookings': [], 'offers': [], 'listing_with_pkgs': 'e851f98a-7f19-4fd0-9085-a8ce364f0d7d'}
+
+    def test_booking_with_blank_answers_is_400(self, users, created_ids):
+        sara = users["sara"]
+        lid = created_ids["listing_with_pkgs"]
+        r = requests.post(f"{API}/bookings",
+                          json={"listing_id": lid, "package_tier": "basic", "answers": ["", "   "]},
+                          headers=sara["headers"], timeout=20)
+&gt;       assert r.status_code == 400, r.text
+E       AssertionError: {"detail":"Listing not found"}
+E       assert 404 == 400
+E        +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration11_packages_similar_reply.py:131: AssertionError</failure></testcase><testcase classname="tests.test_iteration11_packages_similar_reply.TestPackagesAndQuestions" name="test_booking_with_missing_answers_is_400" time="0.127"><failure message="AssertionError: {&quot;detail&quot;:&quot;Listing not found&quot;}&#10;assert 404 == 400&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration11_packages_similar_reply.TestPackagesAndQuestions object at 0xffc7613c9ed0&gt;
+users = {'maya': {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiL...b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzE5LCJleHAiOjE3OTUxMjE1MTksInZlciI6MH0.-p5U63cj7C3eJCWMzwmBd8s8xrRP84fjgAzhpQbOf2k'}}}
+created_ids = {'listings': ['e851f98a-7f19-4fd0-9085-a8ce364f0d7d'], 'bookings': [], 'offers': [], 'listing_with_pkgs': 'e851f98a-7f19-4fd0-9085-a8ce364f0d7d'}
+
+    def test_booking_with_missing_answers_is_400(self, users, created_ids):
+        sara = users["sara"]
+        lid = created_ids["listing_with_pkgs"]
+        r = requests.post(f"{API}/bookings",
+                          json={"listing_id": lid, "package_tier": "basic"},
+                          headers=sara["headers"], timeout=20)
+&gt;       assert r.status_code == 400, r.text
+E       AssertionError: {"detail":"Listing not found"}
+E       assert 404 == 400
+E        +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration11_packages_similar_reply.py:140: AssertionError</failure></testcase><testcase classname="tests.test_iteration11_packages_similar_reply.TestPackagesAndQuestions" name="test_booking_with_premium_package_and_answers_saves_everything" time="0.129"><failure message="AssertionError: {&quot;detail&quot;:&quot;Listing not found&quot;}&#10;assert 404 == 200&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration11_packages_similar_reply.TestPackagesAndQuestions object at 0xffc7613ca4d0&gt;
+users = {'maya': {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiL...b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzE5LCJleHAiOjE3OTUxMjE1MTksInZlciI6MH0.-p5U63cj7C3eJCWMzwmBd8s8xrRP84fjgAzhpQbOf2k'}}}
+created_ids = {'listings': ['e851f98a-7f19-4fd0-9085-a8ce364f0d7d'], 'bookings': [], 'offers': [], 'listing_with_pkgs': 'e851f98a-7f19-4fd0-9085-a8ce364f0d7d'}
+
+    def test_booking_with_premium_package_and_answers_saves_everything(self, users, created_ids):
+        sara = users["sara"]
+        lid = created_ids["listing_with_pkgs"]
+        r = requests.post(f"{API}/bookings",
+                          json={"listing_id": lid,
+                                "package_tier": "premium",
+                                "answers": ["Calculus", "Second year"]},
+                          headers=sara["headers"], timeout=20)
+&gt;       assert r.status_code == 200, r.text
+E       AssertionError: {"detail":"Listing not found"}
+E       assert 404 == 200
+E        +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration11_packages_similar_reply.py:150: AssertionError</failure></testcase><testcase classname="tests.test_iteration11_packages_similar_reply.TestOfferBypassesPackage" name="test_accepted_offer_price_wins_over_package" time="0.479"><failure message="AssertionError: {&quot;detail&quot;:&quot;Listing not found&quot;}&#10;assert 404 == 200&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration11_packages_similar_reply.TestOfferBypassesPackage object at 0xffc7613cac90&gt;
+users = {'maya': {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiL...b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzE5LCJleHAiOjE3OTUxMjE1MTksInZlciI6MH0.-p5U63cj7C3eJCWMzwmBd8s8xrRP84fjgAzhpQbOf2k'}}}
+created_ids = {'listings': ['e851f98a-7f19-4fd0-9085-a8ce364f0d7d', '24e536e5-c31c-478d-87fb-c4f56cd5e4b0'], 'bookings': [], 'offers': [], 'listing_with_pkgs': 'e851f98a-7f19-4fd0-9085-a8ce364f0d7d'}
+
+    def test_accepted_offer_price_wins_over_package(self, users, created_ids):
+        maya = users["maya"]
+        liam = users["liam"]
+        # Create a dedicated listing with packages but no availability
+        payload = {
+            "title": "TEST_iter11 Offer+Pkg Listing",
+            "description": "TEST_iter11 offer vs pkg",
+            "category_slug": "tutoring",
+            "listing_type": "service",
+            "price_cents": 5000,
+            "currency": "cad",
+            "packages": [
+                {"tier": "basic", "name": "A", "price_cents": 2500, "description": ""},
+                {"tier": "premium", "name": "C", "price_cents": 7000, "description": ""},
+            ],
+            "questions": [],
+        }
+        r = requests.post(f"{API}/listings", json=payload, headers=maya["headers"], timeout=20)
+        assert r.status_code == 200, r.text
+        lid = r.json()["id"]
+        created_ids["listings"].append(lid)
+    
+        # Liam offers $20, Maya accepts
+        r = requests.post(f"{API}/listings/{lid}/offers", json={"amount_cents": 2000, "message": "TEST_iter11"},
+                          headers=liam["headers"], timeout=20)
+&gt;       assert r.status_code == 200, r.text
+E       AssertionError: {"detail":"Listing not found"}
+E       assert 404 == 200
+E        +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration11_packages_similar_reply.py:199: AssertionError</failure></testcase><testcase classname="tests.test_iteration11_packages_similar_reply.TestSimilarListings" name="test_similar_excludes_self_and_same_provider" time="0.874"><failure message="KeyError: 'id'">self = &lt;test_iteration11_packages_similar_reply.TestSimilarListings object at 0xffc7613cb490&gt;
+users = {'maya': {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiL...b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzE5LCJleHAiOjE3OTUxMjE1MTksInZlciI6MH0.-p5U63cj7C3eJCWMzwmBd8s8xrRP84fjgAzhpQbOf2k'}}}
+created_ids = {'listings': ['e851f98a-7f19-4fd0-9085-a8ce364f0d7d', '24e536e5-c31c-478d-87fb-c4f56cd5e4b0'], 'bookings': [], 'offers': [], 'listing_with_pkgs': 'e851f98a-7f19-4fd0-9085-a8ce364f0d7d'}
+
+    def test_similar_excludes_self_and_same_provider(self, users, created_ids):
+        maya = users["maya"]
+        sara = users["sara"]
+        # Maya makes two listings in same category
+        base_payload = {
+            "description": "TEST_iter11 similar base",
+            "category_slug": "tutoring",
+            "listing_type": "service",
+            "price_cents": 1000,
+            "currency": "cad",
+        }
+        a = requests.post(f"{API}/listings", json={**base_payload, "title": "TEST_iter11 Maya A"},
+                          headers=maya["headers"], timeout=20).json()
+        b = requests.post(f"{API}/listings", json={**base_payload, "title": "TEST_iter11 Maya B"},
+                          headers=maya["headers"], timeout=20).json()
+        s = requests.post(f"{API}/listings", json={**base_payload, "title": "TEST_iter11 Sara X"},
+                          headers=sara["headers"], timeout=20).json()
+&gt;       created_ids["listings"].extend([a["id"], b["id"], s["id"]])
+                                                 ^^^^^^^
+E       KeyError: 'id'
+
+tests/test_iteration11_packages_similar_reply.py:238: KeyError</failure></testcase><testcase classname="tests.test_iteration11_packages_similar_reply.TestSimilarListings" name="test_similar_404_for_missing" time="0.131" /><testcase classname="tests.test_iteration11_packages_similar_reply.TestReplyTimeBadge" name="test_reply_time_populates_after_three_replies" time="3.263"><failure message="AssertionError: {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration11_packages_similar_reply.TestReplyTimeBadge object at 0xffc7613d01d0&gt;
+users = {'maya': {'token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiL...b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzE5LCJleHAiOjE3OTUxMjE1MTksInZlciI6MH0.-p5U63cj7C3eJCWMzwmBd8s8xrRP84fjgAzhpQbOf2k'}}}
+created_ids = {'listings': ['e851f98a-7f19-4fd0-9085-a8ce364f0d7d', '24e536e5-c31c-478d-87fb-c4f56cd5e4b0'], 'bookings': [], 'offers': [], 'listing_with_pkgs': 'e851f98a-7f19-4fd0-9085-a8ce364f0d7d'}
+
+    def test_reply_time_populates_after_three_replies(self, users, created_ids):
+        maya = users["maya"]
+        sara = users["sara"]
+    
+        # Reset Maya's reply samples so this test is deterministic
+        try:
+            from pymongo import MongoClient
+            c = MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))
+            db = c[os.environ.get("DB_NAME", "urezource_db")]
+            db.users.update_one({"id": maya["user"]["id"]},
+                                {"$unset": {"reply_samples": "", "reply_minutes": "", "reply_count": ""}})
+        except Exception as e:
+            pytest.skip(f"mongo reset failed: {e}")
+    
+        # Sara → Maya, Maya replies — repeated 3 times
+        for i in range(3):
+            self._send(sara["headers"], maya["user"]["id"], f"TEST_iter11 Sara ping {i}")
+            time.sleep(0.3)
+            self._send(maya["headers"], sara["user"]["id"], f"TEST_iter11 Maya reply {i}")
+            time.sleep(0.2)
+    
+        # Create a listing by Maya and check provider_reply_minutes present
+        r = requests.post(f"{API}/listings", json={
+            "title": "TEST_iter11 Reply Badge Listing",
+            "description": "TEST_iter11 reply badge",
+            "category_slug": "tutoring",
+            "listing_type": "service",
+            "price_cents": 1500,
+            "currency": "cad",
+        }, headers=maya["headers"], timeout=20)
+&gt;       assert r.status_code == 200, r.text
+E       AssertionError: {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration11_packages_similar_reply.py:300: AssertionError</failure></testcase><testcase classname="tests.test_iteration11_packages_similar_reply.TestReplyTimeBadge" name="test_reply_minutes_null_before_three_replies" time="0.154" /><testcase classname="tests.test_iteration11_packages_similar_reply.TestRegressionSmoke" name="test_offers_endpoint_is_reachable" time="0.158" /><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_fee_table" time="0.141" /><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_preview_math[4000-2000-800-146]" time="0.087"><failure message="assert (1800 == 2000)">self = &lt;test_iteration12_revenue_profiles.TestFees object at 0xffc7613e58d0&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;, price = 4000
+bps = 2000, cut = 800, proc = 146
+
+    @pytest.mark.parametrize("price,bps,cut,proc", [
+        (4000, 2000, 800, 146),    # 4000*2.9%=116+30 (v3: 20%)
+        (5000, 2000, 1000, 175),   # boundary inclusive -&gt; 20%
+        (6000, 1750, 1050, 204),   # 174+30 (17.5%)
+        (20000, 1750, 3500, 610),  # boundary inclusive -&gt; 17.5%
+        (25000, 1500, 3750, 755),  # 725+30 (15%)
+    ])
+    def test_preview_math(self, s, price, bps, cut, proc):
+        d = s.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=15).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == cut and d["processing_cents"] == proc
+E       assert (1800 == 2000)
+
+tests/test_iteration12_revenue_profiles.py:68: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_preview_math[5000-2000-1000-175]" time="0.084"><failure message="assert (1800 == 2000)">self = &lt;test_iteration12_revenue_profiles.TestFees object at 0xffc7613e5ad0&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;, price = 5000
+bps = 2000, cut = 1000, proc = 175
+
+    @pytest.mark.parametrize("price,bps,cut,proc", [
+        (4000, 2000, 800, 146),    # 4000*2.9%=116+30 (v3: 20%)
+        (5000, 2000, 1000, 175),   # boundary inclusive -&gt; 20%
+        (6000, 1750, 1050, 204),   # 174+30 (17.5%)
+        (20000, 1750, 3500, 610),  # boundary inclusive -&gt; 17.5%
+        (25000, 1500, 3750, 755),  # 725+30 (15%)
+    ])
+    def test_preview_math(self, s, price, bps, cut, proc):
+        d = s.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=15).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == cut and d["processing_cents"] == proc
+E       assert (1800 == 2000)
+
+tests/test_iteration12_revenue_profiles.py:68: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_preview_math[6000-1750-1050-204]" time="0.082"><failure message="assert (1800 == 1750)">self = &lt;test_iteration12_revenue_profiles.TestFees object at 0xffc7613e5d10&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;, price = 6000
+bps = 1750, cut = 1050, proc = 204
+
+    @pytest.mark.parametrize("price,bps,cut,proc", [
+        (4000, 2000, 800, 146),    # 4000*2.9%=116+30 (v3: 20%)
+        (5000, 2000, 1000, 175),   # boundary inclusive -&gt; 20%
+        (6000, 1750, 1050, 204),   # 174+30 (17.5%)
+        (20000, 1750, 3500, 610),  # boundary inclusive -&gt; 17.5%
+        (25000, 1500, 3750, 755),  # 725+30 (15%)
+    ])
+    def test_preview_math(self, s, price, bps, cut, proc):
+        d = s.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=15).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == cut and d["processing_cents"] == proc
+E       assert (1800 == 1750)
+
+tests/test_iteration12_revenue_profiles.py:68: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_preview_math[20000-1750-3500-610]" time="0.077"><failure message="assert (1800 == 1750)">self = &lt;test_iteration12_revenue_profiles.TestFees object at 0xffc7613e5f50&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;, price = 20000
+bps = 1750, cut = 3500, proc = 610
+
+    @pytest.mark.parametrize("price,bps,cut,proc", [
+        (4000, 2000, 800, 146),    # 4000*2.9%=116+30 (v3: 20%)
+        (5000, 2000, 1000, 175),   # boundary inclusive -&gt; 20%
+        (6000, 1750, 1050, 204),   # 174+30 (17.5%)
+        (20000, 1750, 3500, 610),  # boundary inclusive -&gt; 17.5%
+        (25000, 1500, 3750, 755),  # 725+30 (15%)
+    ])
+    def test_preview_math(self, s, price, bps, cut, proc):
+        d = s.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=15).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == cut and d["processing_cents"] == proc
+E       assert (1800 == 1750)
+
+tests/test_iteration12_revenue_profiles.py:68: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_preview_math[25000-1500-3750-755]" time="0.089"><failure message="assert (1800 == 1500)">self = &lt;test_iteration12_revenue_profiles.TestFees object at 0xffc7613e6190&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;, price = 25000
+bps = 1500, cut = 3750, proc = 755
+
+    @pytest.mark.parametrize("price,bps,cut,proc", [
+        (4000, 2000, 800, 146),    # 4000*2.9%=116+30 (v3: 20%)
+        (5000, 2000, 1000, 175),   # boundary inclusive -&gt; 20%
+        (6000, 1750, 1050, 204),   # 174+30 (17.5%)
+        (20000, 1750, 3500, 610),  # boundary inclusive -&gt; 17.5%
+        (25000, 1500, 3750, 755),  # 725+30 (15%)
+    ])
+    def test_preview_math(self, s, price, bps, cut, proc):
+        d = s.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=15).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == cut and d["processing_cents"] == proc
+E       assert (1800 == 1500)
+
+tests/test_iteration12_revenue_profiles.py:68: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_preview_edge" time="0.146" /><testcase classname="tests.test_iteration12_revenue_profiles.TestFees" name="test_breakdown_with_tip_unit" time="0.002" /><testcase classname="tests.test_iteration12_revenue_profiles.TestProfile" name="test_patch_profile_fields_and_public" time="1.258" /><testcase classname="tests.test_iteration12_revenue_profiles.TestProfile" name="test_lengths_rejected" time="0.160" /><testcase classname="tests.test_iteration12_revenue_profiles.TestProfile" name="test_invalid_website[http://example.com]" time="0.075" /><testcase classname="tests.test_iteration12_revenue_profiles.TestProfile" name="test_invalid_website[notaurl]" time="0.079" /><testcase classname="tests.test_iteration12_revenue_profiles.TestProfile" name="test_invalid_website[javascript:alert(1)]" time="0.085" /><testcase classname="tests.test_iteration12_revenue_profiles.TestProfile" name="test_invalid_website[https://bad url.com]" time="0.087" /><testcase classname="tests.test_iteration12_revenue_profiles.TestProfile" name="test_clear_website_and_same_name_ok" time="0.077" /><testcase classname="tests.test_iteration12_revenue_profiles.TestFavoriteProviders" name="test_toggle_status_list" time="0.726" /><testcase classname="tests.test_iteration12_revenue_profiles.TestFavoriteProviders" name="test_self_and_unknown" time="0.226" /><testcase classname="tests.test_iteration12_revenue_profiles.TestEarnings" name="test_earnings_shape" time="0.076" /><testcase classname="tests.test_iteration12_revenue_profiles.TestEarnings" name="test_payouts_list" time="0.084" /><testcase classname="tests.test_iteration12_revenue_profiles.TestEarnings" name="test_instant_payout_without_stripe" time="0.081" /><testcase classname="tests.test_iteration12_revenue_profiles.TestEarnings" name="test_unauth" time="0.075" /><testcase classname="tests.test_iteration12_revenue_profiles.TestAdminRevenue" name="test_admin_revenue" time="0.078" /><testcase classname="tests.test_iteration12_revenue_profiles.TestAdminRevenue" name="test_admin_revenue_csv" time="0.168" /><testcase classname="tests.test_iteration12_revenue_profiles.TestAdminRevenue" name="test_forbidden_for_normal" time="0.160" /><testcase classname="tests.test_iteration12_revenue_profiles.TestBookingFee" name="test_platform_fee_per_tier[4000-800]" time="0.344"><failure message="assert 404 == 400&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration12_revenue_profiles.TestBookingFee object at 0xffc7613f9f10&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzI2LCJleHAiOjE3OTUxMjE1MjYsInZlciI6MH0.tn0q_IMfHNT2nSh_XhZysCEn3xyiR3Bty3ZaaxB76TE'}
+me = {'admin': {'id': 'fc82baac-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Adm...6bddbd3-ad6f-4713-b69e-80546b389891', 'email': 'liam@urezource.ca', 'display_name': 'Liam Patel', 'role': 'user', ...}}
+price = 4000, fee = 800
+
+    @pytest.mark.parametrize("price,fee", [(4000, 800), (6000, 1050), (25000, 3750)])  # v3 tiers
+    def test_platform_fee_per_tier(self, s, tok, me, price, fee):
+        body = {"title": f"TEST_iter12_{price}_{uuid.uuid4().hex[:5]}", "description": "Clean listing for iteration 12 fee regression tests.",
+                "category_slug": "tutoring", "listing_type": "service", "price_cents": price, "currency": "cad", "photos": [],
+                "cancellation_policy": "flexible",
+                "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "09:00", "end": "20:00", "slot_minutes": 60}}
+        r = s.post(f"{API}/listings", headers=_auth(tok["maya"]), json=body, timeout=20)
+        assert r.status_code == 200, r.text[:300]
+        lid = r.json()["id"]
+        try:
+            # missing slot -&gt; 400
+            r = s.post(f"{API}/bookings", headers=_auth(tok["liam"]), json={"listing_id": lid}, timeout=20)
+&gt;           assert r.status_code == 400
+E           assert 404 == 400
+E            +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration12_revenue_profiles.py:223: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_revenue_profiles.TestBookingFee" name="test_platform_fee_per_tier[6000-1050]" time="0.313"><failure message="assert 404 == 400&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration12_revenue_profiles.TestBookingFee object at 0xffc7613fa150&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzI2LCJleHAiOjE3OTUxMjE1MjYsInZlciI6MH0.tn0q_IMfHNT2nSh_XhZysCEn3xyiR3Bty3ZaaxB76TE'}
+me = {'admin': {'id': 'fc82baac-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Adm...6bddbd3-ad6f-4713-b69e-80546b389891', 'email': 'liam@urezource.ca', 'display_name': 'Liam Patel', 'role': 'user', ...}}
+price = 6000, fee = 1050
+
+    @pytest.mark.parametrize("price,fee", [(4000, 800), (6000, 1050), (25000, 3750)])  # v3 tiers
+    def test_platform_fee_per_tier(self, s, tok, me, price, fee):
+        body = {"title": f"TEST_iter12_{price}_{uuid.uuid4().hex[:5]}", "description": "Clean listing for iteration 12 fee regression tests.",
+                "category_slug": "tutoring", "listing_type": "service", "price_cents": price, "currency": "cad", "photos": [],
+                "cancellation_policy": "flexible",
+                "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "09:00", "end": "20:00", "slot_minutes": 60}}
+        r = s.post(f"{API}/listings", headers=_auth(tok["maya"]), json=body, timeout=20)
+        assert r.status_code == 200, r.text[:300]
+        lid = r.json()["id"]
+        try:
+            # missing slot -&gt; 400
+            r = s.post(f"{API}/bookings", headers=_auth(tok["liam"]), json={"listing_id": lid}, timeout=20)
+&gt;           assert r.status_code == 400
+E           assert 404 == 400
+E            +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration12_revenue_profiles.py:223: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_revenue_profiles.TestBookingFee" name="test_platform_fee_per_tier[25000-3750]" time="0.368"><failure message="assert 404 == 400&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration12_revenue_profiles.TestBookingFee object at 0xffc7613fa390&gt;
+s = &lt;requests.sessions.Session object at 0xffc75ed8ed90&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzI2LCJleHAiOjE3OTUxMjE1MjYsInZlciI6MH0.tn0q_IMfHNT2nSh_XhZysCEn3xyiR3Bty3ZaaxB76TE'}
+me = {'admin': {'id': 'fc82baac-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Adm...6bddbd3-ad6f-4713-b69e-80546b389891', 'email': 'liam@urezource.ca', 'display_name': 'Liam Patel', 'role': 'user', ...}}
+price = 25000, fee = 3750
+
+    @pytest.mark.parametrize("price,fee", [(4000, 800), (6000, 1050), (25000, 3750)])  # v3 tiers
+    def test_platform_fee_per_tier(self, s, tok, me, price, fee):
+        body = {"title": f"TEST_iter12_{price}_{uuid.uuid4().hex[:5]}", "description": "Clean listing for iteration 12 fee regression tests.",
+                "category_slug": "tutoring", "listing_type": "service", "price_cents": price, "currency": "cad", "photos": [],
+                "cancellation_policy": "flexible",
+                "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "09:00", "end": "20:00", "slot_minutes": 60}}
+        r = s.post(f"{API}/listings", headers=_auth(tok["maya"]), json=body, timeout=20)
+        assert r.status_code == 200, r.text[:300]
+        lid = r.json()["id"]
+        try:
+            # missing slot -&gt; 400
+            r = s.post(f"{API}/bookings", headers=_auth(tok["liam"]), json={"listing_id": lid}, timeout=20)
+&gt;           assert r.status_code == 400
+E           assert 404 == 400
+E            +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration12_revenue_profiles.py:223: AssertionError</failure></testcase><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestBookingBreakdown" name="test_no_refund_matches_breakdown" time="0.002" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestBookingBreakdown" name="test_partial_refund_recalculates_cut_on_kept" time="0.002" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestBookingBreakdown" name="test_refund_beyond_price_eats_tip" time="0.001" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestBookingBreakdown" name="test_cumulative_refunds_equal_single_refund" time="0.001" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestRefundAccumulation" name="test_two_partial_refunds_accumulate_then_full" time="0.282" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestAdminRevenueToronto" name="test_revenue_today_month_and_refund_aware" time="0.725" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestAdminRevenueToronto" name="test_csv_month_filter_uses_toronto" time="0.280" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestAdminRevenueToronto" name="test_csv_refund_aware_row" time="0.129" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestAdminRevenueToronto" name="test_revenue_requires_admin" time="0.135" /><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestSlotsToronto" name="test_slots_use_toronto_today_and_cutoff" time="0.004"><error message="failed on setup with &quot;TypeError: 'NoneType' object is not a mapping&quot;">self = &lt;test_iteration12b_refund_tz_fixes.TestSlotsToronto object at 0xffc7610b3710&gt;
+
+    @pytest.fixture(scope="class")
+    def listing(self):
+        lid = str(uuid.uuid4())
+    
+        async def go(db):
+            src = await db.listings.find_one({"title": "MCAT Tutoring — 99th percentile", "status": "active"}, {"_id": 0})
+            doc = {**src, "id": lid, "title": f"{TAG}_slots", "price_cents": 2000, "packages": [], "questions": [],
+                   "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59", "slot_minutes": 30}}
+            await db.listings.insert_one(doc)
+&gt;       run(go)
+
+tests/test_iteration12b_refund_tz_fixes.py:172: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration12b_refund_tz_fixes.py:40: in run
+    return asyncio.run(wrap())
+           ^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:190: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_iteration12b_refund_tz_fixes.py:39: in wrap
+    return await coro_fn(_db())
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+db = AsyncIOMotorDatabase(Database(MongoClient(host=['localhost:27017'], document_class=dict, tz_aware=False, connect=False, driver=DriverInfo(name='Motor', version='3.3.1', platform='asyncio')), 'urezource_db'))
+
+    async def go(db):
+        src = await db.listings.find_one({"title": "MCAT Tutoring — 99th percentile", "status": "active"}, {"_id": 0})
+&gt;       doc = {**src, "id": lid, "title": f"{TAG}_slots", "price_cents": 2000, "packages": [], "questions": [],
+               "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59", "slot_minutes": 30}}
+E       TypeError: 'NoneType' object is not a mapping
+
+tests/test_iteration12b_refund_tz_fixes.py:169: TypeError</error></testcase><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestSlotsToronto" name="test_book_slot_between_toronto_and_utc_now" time="0.000"><error message="failed on setup with &quot;TypeError: 'NoneType' object is not a mapping&quot;">self = &lt;test_iteration12b_refund_tz_fixes.TestSlotsToronto object at 0xffc7610b3710&gt;
+
+    @pytest.fixture(scope="class")
+    def listing(self):
+        lid = str(uuid.uuid4())
+    
+        async def go(db):
+            src = await db.listings.find_one({"title": "MCAT Tutoring — 99th percentile", "status": "active"}, {"_id": 0})
+            doc = {**src, "id": lid, "title": f"{TAG}_slots", "price_cents": 2000, "packages": [], "questions": [],
+                   "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59", "slot_minutes": 30}}
+            await db.listings.insert_one(doc)
+&gt;       run(go)
+
+tests/test_iteration12b_refund_tz_fixes.py:172: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration12b_refund_tz_fixes.py:40: in run
+    return asyncio.run(wrap())
+           ^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:190: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_iteration12b_refund_tz_fixes.py:39: in wrap
+    return await coro_fn(_db())
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+db = AsyncIOMotorDatabase(Database(MongoClient(host=['localhost:27017'], document_class=dict, tz_aware=False, connect=False, driver=DriverInfo(name='Motor', version='3.3.1', platform='asyncio')), 'urezource_db'))
+
+    async def go(db):
+        src = await db.listings.find_one({"title": "MCAT Tutoring — 99th percentile", "status": "active"}, {"_id": 0})
+&gt;       doc = {**src, "id": lid, "title": f"{TAG}_slots", "price_cents": 2000, "packages": [], "questions": [],
+               "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59", "slot_minutes": 30}}
+E       TypeError: 'NoneType' object is not a mapping
+
+tests/test_iteration12b_refund_tz_fixes.py:169: TypeError</error></testcase><testcase classname="tests.test_iteration12b_refund_tz_fixes.TestSlotsToronto" name="test_past_toronto_slot_rejected" time="0.004"><error message="failed on setup with &quot;TypeError: 'NoneType' object is not a mapping&quot;">self = &lt;test_iteration12b_refund_tz_fixes.TestSlotsToronto object at 0xffc7610b3710&gt;
+
+    @pytest.fixture(scope="class")
+    def listing(self):
+        lid = str(uuid.uuid4())
+    
+        async def go(db):
+            src = await db.listings.find_one({"title": "MCAT Tutoring — 99th percentile", "status": "active"}, {"_id": 0})
+            doc = {**src, "id": lid, "title": f"{TAG}_slots", "price_cents": 2000, "packages": [], "questions": [],
+                   "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59", "slot_minutes": 30}}
+            await db.listings.insert_one(doc)
+&gt;       run(go)
+
+tests/test_iteration12b_refund_tz_fixes.py:172: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration12b_refund_tz_fixes.py:40: in run
+    return asyncio.run(wrap())
+           ^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:190: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_iteration12b_refund_tz_fixes.py:39: in wrap
+    return await coro_fn(_db())
+           ^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+db = AsyncIOMotorDatabase(Database(MongoClient(host=['localhost:27017'], document_class=dict, tz_aware=False, connect=False, driver=DriverInfo(name='Motor', version='3.3.1', platform='asyncio')), 'urezource_db'))
+
+    async def go(db):
+        src = await db.listings.find_one({"title": "MCAT Tutoring — 99th percentile", "status": "active"}, {"_id": 0})
+&gt;       doc = {**src, "id": lid, "title": f"{TAG}_slots", "price_cents": 2000, "packages": [], "questions": [],
+               "weekly_availability": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59", "slot_minutes": 30}}
+E       TypeError: 'NoneType' object is not a mapping
+
+tests/test_iteration12b_refund_tz_fixes.py:169: TypeError</error></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_create_list_patch" time="1.261" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_duplicate_case_insensitive" time="0.310" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_validation_400[body0]" time="0.160" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_validation_400[body1]" time="0.154" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_validation_400[body2]" time="0.144" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_validation_400[body3]" time="0.141" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_validation_400[body4]" time="0.131" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_validation_400[body5]" time="0.148" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_validation_400[body6]" time="0.133" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_bad_kind_422" time="0.144" /><testcase classname="tests.test_iteration13_promos_discounts.TestAdminPromos" name="test_non_admin_403" time="0.446" /><testcase classname="tests.test_iteration13_promos_discounts.TestDiscountQuote" name="test_first_booking_capped_25" time="0.123"><failure message="KeyError: 'days'">self = &lt;test_iteration13_promos_discounts.TestDiscountQuote object at 0xffc7610d3890&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...OTUxMjE1MzIsInZlciI6MH0.yEPnf7N1zZGVE1mmFulUZNvqv_97bxAdGgWgkFXUzUQ', 'new_id': '2f5db3ab-bf63-47a4-ac4e-56166739779c'}
+
+    def test_first_booking_capped_25(self, tok):
+&gt;       b = _book(tok["new"], CALC)
+            ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration13_promos_discounts.py:143: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration13_promos_discounts.py:76: in _book
+    r = requests.post(f"{API}/bookings", headers=H(t), json={"listing_id": listing, "scheduled_at": _slot(listing, i)}, timeout=30)
+                                                                                                    ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+listing = '270b2ac1-f527-46d6-8202-b10da829d9bf', i = 0
+
+    def _slot(listing, i=0):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration13_promos_discounts.py:71: KeyError</failure></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestDiscountQuote" name="test_first_booking_45_and_promos" time="0.136"><failure message="KeyError: 'days'">self = &lt;test_iteration13_promos_discounts.TestDiscountQuote object at 0xffc7610d3fd0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...OTUxMjE1MzIsInZlciI6MH0.yEPnf7N1zZGVE1mmFulUZNvqv_97bxAdGgWgkFXUzUQ', 'new_id': '2f5db3ab-bf63-47a4-ac4e-56166739779c'}
+
+    def test_first_booking_45_and_promos(self, tok):
+&gt;       b = _book(tok["new"], MCAT)
+            ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration13_promos_discounts.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration13_promos_discounts.py:76: in _book
+    r = requests.post(f"{API}/bookings", headers=H(t), json={"listing_id": listing, "scheduled_at": _slot(listing, i)}, timeout=30)
+                                                                                                    ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c', i = 0
+
+    def _slot(listing, i=0):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration13_promos_discounts.py:71: KeyError</failure></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestDiscountQuote" name="test_invalid_and_inactive_404" time="0.143"><failure message="KeyError: 'days'">self = &lt;test_iteration13_promos_discounts.TestDiscountQuote object at 0xffc7610d8750&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...OTUxMjE1MzIsInZlciI6MH0.yEPnf7N1zZGVE1mmFulUZNvqv_97bxAdGgWgkFXUzUQ', 'new_id': '2f5db3ab-bf63-47a4-ac4e-56166739779c'}
+
+    def test_invalid_and_inactive_404(self, tok):
+&gt;       b = _book(tok["new"], CALC, 1)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration13_promos_discounts.py:160: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration13_promos_discounts.py:76: in _book
+    r = requests.post(f"{API}/bookings", headers=H(t), json={"listing_id": listing, "scheduled_at": _slot(listing, i)}, timeout=30)
+                                                                                                    ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+listing = '270b2ac1-f527-46d6-8202-b10da829d9bf', i = 1
+
+    def _slot(listing, i=0):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration13_promos_discounts.py:71: KeyError</failure></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestDiscountQuote" name="test_returning_customer_no_auto" time="0.152"><failure message="KeyError: 'days'">self = &lt;test_iteration13_promos_discounts.TestDiscountQuote object at 0xffc7610d8ed0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...OTUxMjE1MzIsInZlciI6MH0.yEPnf7N1zZGVE1mmFulUZNvqv_97bxAdGgWgkFXUzUQ', 'new_id': '2f5db3ab-bf63-47a4-ac4e-56166739779c'}
+
+    def test_returning_customer_no_auto(self, tok):
+&gt;       b = _book(tok["sara"], MCAT, 2)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration13_promos_discounts.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration13_promos_discounts.py:76: in _book
+    r = requests.post(f"{API}/bookings", headers=H(t), json={"listing_id": listing, "scheduled_at": _slot(listing, i)}, timeout=30)
+                                                                                                    ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c', i = 2
+
+    def _slot(listing, i=0):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration13_promos_discounts.py:71: KeyError</failure></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestDiscountQuote" name="test_ten_dollar_cap_150" time="0.145"><failure message="KeyError: 'days'">self = &lt;test_iteration13_promos_discounts.TestDiscountQuote object at 0xffc7610d0c10&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...OTUxMjE1MzIsInZlciI6MH0.yEPnf7N1zZGVE1mmFulUZNvqv_97bxAdGgWgkFXUzUQ', 'new_id': '2f5db3ab-bf63-47a4-ac4e-56166739779c'}
+
+    def test_ten_dollar_cap_150(self, tok):
+&gt;       b = _book(tok["new"], CALC, 2)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration13_promos_discounts.py:177: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration13_promos_discounts.py:76: in _book
+    r = requests.post(f"{API}/bookings", headers=H(t), json={"listing_id": listing, "scheduled_at": _slot(listing, i)}, timeout=30)
+                                                                                                    ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+listing = '270b2ac1-f527-46d6-8202-b10da829d9bf', i = 2
+
+    def _slot(listing, i=0):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration13_promos_discounts.py:71: KeyError</failure></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestDiscountQuote" name="test_checkout_http_payout_guard" time="0.138"><failure message="KeyError: 'days'">self = &lt;test_iteration13_promos_discounts.TestDiscountQuote object at 0xffc7610d92d0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...OTUxMjE1MzIsInZlciI6MH0.yEPnf7N1zZGVE1mmFulUZNvqv_97bxAdGgWgkFXUzUQ', 'new_id': '2f5db3ab-bf63-47a4-ac4e-56166739779c'}
+
+    def test_checkout_http_payout_guard(self, tok):
+&gt;       b = _book(tok["new"], CALC, 3)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration13_promos_discounts.py:186: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration13_promos_discounts.py:76: in _book
+    r = requests.post(f"{API}/bookings", headers=H(t), json={"listing_id": listing, "scheduled_at": _slot(listing, i)}, timeout=30)
+                                                                                                    ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+listing = '270b2ac1-f527-46d6-8202-b10da829d9bf', i = 3
+
+    def _slot(listing, i=0):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration13_promos_discounts.py:71: KeyError</failure></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestCheckoutAndPaid" name="test_checkout_line_items_and_mark_paid" time="0.148"><failure message="KeyError: 'days'">self = &lt;test_iteration13_promos_discounts.TestCheckoutAndPaid object at 0xffc7610d9750&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...OTUxMjE1MzIsInZlciI6MH0.yEPnf7N1zZGVE1mmFulUZNvqv_97bxAdGgWgkFXUzUQ', 'new_id': '2f5db3ab-bf63-47a4-ac4e-56166739779c'}
+
+    def test_checkout_line_items_and_mark_paid(self, tok):
+&gt;       b = _book(tok["new"], MCAT, 4)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration13_promos_discounts.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_iteration13_promos_discounts.py:76: in _book
+    r = requests.post(f"{API}/bookings", headers=H(t), json={"listing_id": listing, "scheduled_at": _slot(listing, i)}, timeout=30)
+                                                                                                    ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c', i = 4
+
+    def _slot(listing, i=0):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration13_promos_discounts.py:71: KeyError</failure></testcase><testcase classname="tests.test_iteration13_promos_discounts.TestFeesUnit" name="test_breakdown_discount" time="0.002" /><testcase classname="tests.test_iteration13_promos_discounts.TestFeesUnit" name="test_full_refund_zero_discount" time="0.001" /><testcase classname="tests.test_iteration13_promos_discounts.TestFeesUnit" name="test_partial_refund_discount_vs_cut" time="0.012" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_bad_links_410_no_redirect[refresh?uid=abc]" time="0.152" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_bad_links_410_no_redirect[refresh?t=bad]" time="0.142" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_bad_links_410_no_redirect[refresh]" time="0.144" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_bad_links_410_no_redirect[return?t=bad]" time="0.151" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_bad_links_410_no_redirect[return]" time="0.138" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_bad_links_410_no_redirect[return?uid=abc]" time="0.137" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_refresh_with_real_user_id_410" time="0.840" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_valid_return_token_single_use" time="0.270" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_expired_and_wrong_kind_tokens_410" time="0.309" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_refresh_token_user_without_account_410" time="0.129" /><testcase classname="tests.test_iteration14_security_promo_limits.TestConnectLinks" name="test_onboarding_requires_auth" time="0.134" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPrivateUploads" name="test_private_access_matrix[dispute]" time="2.286" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPrivateUploads" name="test_private_access_matrix[chat]" time="2.864" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPrivateUploads" name="test_public_upload_anonymous_200" time="0.718" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPrivateUploads" name="test_unknown_purpose_400" time="0.145" /><testcase classname="tests.test_iteration14_security_promo_limits.TestDisputePhotos" name="test_dispute_photos_private_to_parties" time="0.131"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestDisputePhotos object at 0xffc7610ff010&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_dispute_photos_private_to_parties(self, tok):
+&gt;       b = _book(tok["sara"], CALC)
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:199: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwODBjZjNlMy05Y2JmLTRjNmEtOGI2YS0wMGZkN2NmY2IyZjEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzM3LCJleHAiOjE3OTUxMjE1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg'
+listing = '270b2ac1-f527-46d6-8202-b10da829d9bf'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration14_security_promo_limits.TestDisputePhotos" name="test_startup_migration_marks_old_dispute_photos_private" time="0.888" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPromoAdmin" name="test_create_with_limits_and_list" time="0.280" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPromoAdmin" name="test_patch_clear_off_expired_usedup" time="0.790" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPromoAdmin" name="test_bad_limits_400[body0]" time="0.135" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPromoAdmin" name="test_bad_limits_400[body1]" time="0.153" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPromoAdmin" name="test_patch_unknown_404_and_empty_400" time="0.404" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPromoAdmin" name="test_non_admin_forbidden" time="0.136" /><testcase classname="tests.test_iteration14_security_promo_limits.TestPromoValidation" name="test_messages" time="0.319"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestPromoValidation object at 0xffc761109150&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_messages(self, tok):
+        t, uid = _signup("val")
+&gt;       b = _book(t, CALC)  # $25
+            ^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:294: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjYmViODc5MC0zNGQ0LTQyN2EtYWJkNi04NDBkNDU4OTFlY2IiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzQ4LCJleHAiOjE3OTUxMjE1NDgsInZlciI6MH0.atyIE_gIC_WmEyXOaGQMJqFLrWRyRwIKA1_GlDbB6Gk'
+listing = '270b2ac1-f527-46d6-8202-b10da829d9bf'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration14_security_promo_limits.TestHolds" name="test_max_uses_hold_release_consume" time="0.322"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestHolds object at 0xffc761109950&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_max_uses_hold_release_consume(self, tok):
+        t, uid = _signup("hold")
+&gt;       b1, b2 = _book(t, MCAT), _book(t, MCAT)
+                 ^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:326: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyNWYzNjMxMS1iMmFjLTQ1MGMtYmE2Mi1kZjI1ZGViZmVhNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzQ4LCJleHAiOjE3OTUxMjE1NDgsInZlciI6MH0.9KlXZHFcWc_EScqzN9dYOoIcwH45qR9-yL_9epjbNUU'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration14_security_promo_limits.TestHolds" name="test_http_cancel_and_decline_release_hold" time="0.325"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestHolds object at 0xffc761109f50&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_http_cancel_and_decline_release_hold(self, tok):
+        t, uid = _signup("cxl")
+&gt;       b1, b2 = _book(t, MCAT), _book(t, MCAT)
+                 ^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:373: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MDFhNWZjYi1jNTRhLTQ4OWMtODY1Ny1lODBiNmE5MzE5N2YiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzQ4LCJleHAiOjE3OTUxMjE1NDgsInZlciI6MH0.6nCV5Mnjhu2V1cCLfs_6J5N3pvqTG7x7oScTb0vEQq0'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration14_security_promo_limits.TestHolds" name="test_concurrent_first_booking_single_claim" time="0.334"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestHolds object at 0xffc76110a650&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_concurrent_first_booking_single_claim(self, tok):
+        t, uid = _signup("first")
+&gt;       b1, b2 = _book(t, MCAT), _book(t, MCAT)
+                 ^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:392: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlMjNhNmYyOS1kN2Y0LTRiYjMtYmQxYi03YTNmZGMxMDk2ZDEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzQ5LCJleHAiOjE3OTUxMjE1NDksInZlciI6MH0.IPX2_Bgot9pA3i6r_6jp3qug1NRCF-S9idLJ-Kcze6s'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration14_security_promo_limits.TestHolds" name="test_concurrent_once_per_user" time="0.325"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestHolds object at 0xffc76110ad90&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_concurrent_once_per_user(self, tok):
+        t, uid = _signup("once")
+&gt;       b1, b2 = _book(t, MCAT), _book(t, MCAT)
+                 ^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:405: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5YTkzZTRjZi1mZjIzLTQ2YzItYmJlOS0yM2M2ZTExM2U0ZTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzQ5LCJleHAiOjE3OTUxMjE1NDksInZlciI6MH0.tCdh_qvdk3iwUG3x8BvZvS8NLSOyXO1XWpDYfqW4acQ'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration14_security_promo_limits" name="test_welcome_fiveoff_untouched" time="0.007" /><testcase classname="tests.test_iteration14_security_promo_limits.TestHoldRaces" name="test_concurrent_last_use_two_students" time="0.540"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestHoldRaces object at 0xffc76110b4d0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_concurrent_last_use_two_students(self, tok):
+        (t1, u1), (t2, u2) = _signup("race1"), _signup("race2")
+&gt;       b1, b2 = _book(t1, MCAT), _book(t2, MCAT)
+                 ^^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:429: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI4NGE3MDA5Mi02YWFjLTRlNjMtODk5Yy0wNDc1ZjhlNTgyMTgiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzQ5LCJleHAiOjE3OTUxMjE1NDksInZlciI6MH0.oF_yWntZo2mRE0JwQqW8cMq7YsH5UnJOqg6Zu_NtPns'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration14_security_promo_limits.TestHoldRaces" name="test_expired_first_booking_hold_frees_discount" time="0.355"><failure message="KeyError: 'days'">self = &lt;test_iteration14_security_promo_limits.TestHoldRaces object at 0xffc76110bbd0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1MzcsInZlciI6MH0.D4b4_IFggfvNX3CkM8mkTYZwx10x2Wyvqu4tTDNcqXg', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_expired_first_booking_hold_frees_discount(self, tok):
+        t, uid = _signup("fexp")
+&gt;       b1, b2 = _book(t, MCAT), _book(t, MCAT)
+                 ^^^^^^^^^^^^^^
+
+tests/test_iteration14_security_promo_limits.py:444: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3MDI2ZmFjYy0yMDMzLTRiODItOGI5YS04MDcyZWRiNzY1MjgiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzUwLCJleHAiOjE3OTUxMjE1NTAsInZlciI6MH0.LH-VK9hsv7j8MJlP7Dk4OMIz5BCPmgMU-qaumZpW5vs'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestCheckoutStripeErrorReleasesHold" name="test_promo_hold_released_and_502" time="1.059"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestCheckoutStripeErrorReleasesHold object at 0xffc7611114d0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_promo_hold_released_and_502(self, tok):
+        t, uid = t14._signup("se1")
+&gt;       b = t14._book(t, MCAT)
+            ^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZjRkMDZmZC0yM2ExLTQ3ZWItYjg4ZC0wOTk2Yzk0ZjM5ZWYiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzUxLCJleHAiOjE3OTUxMjE1NTEsInZlciI6MH0.fExHhf39OlEPED_oFSqobIqx5LKGepBOkQrl2nPJmDQ'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestCheckoutStripeErrorReleasesHold" name="test_first_booking_hold_released_on_502" time="0.301"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestCheckoutStripeErrorReleasesHold object at 0xffc761111850&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_first_booking_hold_released_on_502(self, tok):
+        t, uid = t14._signup("se3")
+&gt;       b = t14._book(t, MCAT)
+            ^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjYmMzY2ZlMy1iYTM0LTRjYTYtYTQ3Yi01ZDA1MTVlOGVhZmMiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzUxLCJleHAiOjE3OTUxMjE1NTEsInZlciI6MH0.LqLTfpN3Ub6sfoT0uVKGzeeEgpL6Ha1LS0kjf_3R51A'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestCheckoutStripeErrorReleasesHold" name="test_success_path_keeps_hold" time="30.356"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestCheckoutStripeErrorReleasesHold object at 0xffc761111bd0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_success_path_keeps_hold(self, tok):
+        t, uid = t14._signup("se4")
+&gt;       b = t14._book(t, MCAT)
+            ^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmY2JiMjdkNi02NjY2LTQ4ODctYWY4MS0wYWFmMTU3Mzc0N2UiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzUyLCJleHAiOjE3OTUxMjE1NTIsInZlciI6MH0.1CF99nT6zaFRqBwLd1UKFIViiZ7kXV2xPqibTb5Rb4I'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestAcquireReasons" name="test_once_plus_max_uses_two_students_last_use" time="0.634"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestAcquireReasons object at 0xffc7611120d0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_once_plus_max_uses_two_students_last_use(self, tok):
+        (t1, u1), (t2, u2) = t14._signup("r15a"), t14._signup("r15b")
+&gt;       b1, b2 = t14._book(t1, MCAT), t14._book(t2, MCAT)
+                 ^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:154: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI4N2Q4MDAyYi0xMTBiLTQ2MGYtYjBkYS1kYmNhZGNiZWIxOWIiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzgyLCJleHAiOjE3OTUxMjE1ODIsInZlciI6MH0.pwuEULLfGSCMmPLefdoZ6rLm9Vl3naQw7PssDX3y5H4'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestAcquireReasons" name="test_acquire_direct_limit_reason" time="0.325"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestAcquireReasons object at 0xffc7611125d0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_acquire_direct_limit_reason(self, tok):
+        """Bypass quote pre-check: _acquire itself must report the max_uses race."""
+        t, uid = t14._signup("r15c")
+&gt;       b = t14._book(t, MCAT)
+            ^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:169: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyN2ZiMTc2ZS1kNjJmLTRlZmYtYWFiMC0zM2IzNzVjMDZjN2YiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzgzLCJleHAiOjE3OTUxMjE1ODMsInZlciI6MH0.STA6jAY4QK2dqwnqqXzTna9zMwFG0QkIYeDVYG2OVpY'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestAcquireReasons" name="test_acquire_direct_ukey_collision_reason" time="0.330"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestAcquireReasons object at 0xffc761112bd0&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_acquire_direct_ukey_collision_reason(self, tok):
+        t, uid = t14._signup("r15d")
+&gt;       b1, b2 = t14._book(t, MCAT), t14._book(t, MCAT)
+                 ^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:183: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkOWZjYmQ2NC1mM2VmLTRiZDUtOWI1OC1lYjUwZWUzZTE2NDUiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzgzLCJleHAiOjE3OTUxMjE1ODMsInZlciI6MH0.AYCcwxlVzNBiwCFb5RWOKHf3GcMv__G3myEmSHNciVk'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestAcquireReasons" name="test_concurrent_same_user_once_plus_max" time="0.330"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestAcquireReasons object at 0xffc761113210&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_concurrent_same_user_once_plus_max(self, tok):
+        t, uid = t14._signup("r15e")
+&gt;       b1, b2 = t14._book(t, MCAT), t14._book(t, MCAT)
+                 ^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhM2NiNTUwMy00NGM2LTQ0NWMtYjAzMi0zYTI4ZmNhY2EzZDAiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzgzLCJleHAiOjE3OTUxMjE1ODMsInZlciI6MH0.-7ZpKQkMyOg3vr8wgTGDopjVRxmNSBaTyysPdaYWUjc'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration15_promo_fixes.TestDisputePurpose" name="test_only_own_dispute_uploads_attached" time="0.191"><failure message="KeyError: 'days'">self = &lt;test_iteration15_promo_fixes.TestDisputePurpose object at 0xffc761113810&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...E1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y', 'sara_id': '080cf3e3-9cbf-4c6a-8b6a-00fd7cfcb2f1', ...}
+
+    def test_only_own_dispute_uploads_attached(self, tok):
+&gt;       b = t14._book(tok["sara"], CALC)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration15_promo_fixes.py:215: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwODBjZjNlMy05Y2JmLTRjNmEtOGI2YS0wMGZkN2NmY2IyZjEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2NzUwLCJleHAiOjE3OTUxMjE1NTAsInZlciI6MH0._1Sganm9QuUi4-H4Kp7XJy6pP5Hw8QI36z5Oq7ztL3Y'
+listing = '270b2ac1-f527-46d6-8202-b10da829d9bf'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_fee_table" time="0.149" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_preview[4000-2000]" time="0.168"><failure message="assert (1800 == 2000)">self = &lt;test_iteration16_payouts_verify_signup.TestFeesV3 object at 0xffc76112cb50&gt;
+price = 4000, bps = 2000
+
+    @pytest.mark.parametrize("price,bps", [(4000, 2000), (5000, 2000), (5001, 1750), (20000, 1750), (20001, 1500)])
+    def test_preview(self, price, bps):
+        d = requests.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=20).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == (price * bps + 5000) // 10000
+E       assert (1800 == 2000)
+
+tests/test_iteration16_payouts_verify_signup.py:77: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_preview[5000-2000]" time="0.159"><failure message="assert (1800 == 2000)">self = &lt;test_iteration16_payouts_verify_signup.TestFeesV3 object at 0xffc76112cc90&gt;
+price = 5000, bps = 2000
+
+    @pytest.mark.parametrize("price,bps", [(4000, 2000), (5000, 2000), (5001, 1750), (20000, 1750), (20001, 1500)])
+    def test_preview(self, price, bps):
+        d = requests.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=20).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == (price * bps + 5000) // 10000
+E       assert (1800 == 2000)
+
+tests/test_iteration16_payouts_verify_signup.py:77: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_preview[5001-1750]" time="0.126"><failure message="assert (1800 == 1750)">self = &lt;test_iteration16_payouts_verify_signup.TestFeesV3 object at 0xffc76112cdd0&gt;
+price = 5001, bps = 1750
+
+    @pytest.mark.parametrize("price,bps", [(4000, 2000), (5000, 2000), (5001, 1750), (20000, 1750), (20001, 1500)])
+    def test_preview(self, price, bps):
+        d = requests.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=20).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == (price * bps + 5000) // 10000
+E       assert (1800 == 1750)
+
+tests/test_iteration16_payouts_verify_signup.py:77: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_preview[20000-1750]" time="0.135"><failure message="assert (1800 == 1750)">self = &lt;test_iteration16_payouts_verify_signup.TestFeesV3 object at 0xffc76112cf10&gt;
+price = 20000, bps = 1750
+
+    @pytest.mark.parametrize("price,bps", [(4000, 2000), (5000, 2000), (5001, 1750), (20000, 1750), (20001, 1500)])
+    def test_preview(self, price, bps):
+        d = requests.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=20).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == (price * bps + 5000) // 10000
+E       assert (1800 == 1750)
+
+tests/test_iteration16_payouts_verify_signup.py:77: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_preview[20001-1500]" time="0.123"><failure message="assert (1800 == 1500)">self = &lt;test_iteration16_payouts_verify_signup.TestFeesV3 object at 0xffc76112d0d0&gt;
+price = 20001, bps = 1500
+
+    @pytest.mark.parametrize("price,bps", [(4000, 2000), (5000, 2000), (5001, 1750), (20000, 1750), (20001, 1500)])
+    def test_preview(self, price, bps):
+        d = requests.get(f"{API}/fees/preview", params={"price_cents": price}, timeout=20).json()
+&gt;       assert d["cut_bps"] == bps and d["platform_cut_cents"] == (price * bps + 5000) // 10000
+E       assert (1800 == 1500)
+
+tests/test_iteration16_payouts_verify_signup.py:77: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_40_example" time="0.149"><failure message="assert 3400 == 3127">self = &lt;test_iteration16_payouts_verify_signup.TestFeesV3 object at 0xffc76112d610&gt;
+
+    def test_40_example(self):
+        d = requests.get(f"{API}/fees/preview", params={"price_cents": 4000}, timeout=20).json()
+&gt;       assert d["net_cents"] == 3127  # 4000 - 800 - 73
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 3400 == 3127
+
+tests/test_iteration16_payouts_verify_signup.py:81: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestFeesV3" name="test_legacy_vs_locked" time="0.002" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestBookingCheckout" name="test_new_booking_locks_cut_and_checkout_url" time="0.813"><failure message="KeyError: 'days'">self = &lt;test_iteration16_payouts_verify_signup.TestBookingCheckout object at 0xffc76112e490&gt;
+tok = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...yY2UtYXBpIiwiaWF0IjoxNzk0NTE2Nzg1LCJleHAiOjE3OTUxMjE1ODUsInZlciI6MH0.B4ZbjLhD-hnGvaFf5vsNJcauoANRZcfmHtdMVd4HFNw', ...}
+
+    def test_new_booking_locks_cut_and_checkout_url(self, tok):
+&gt;       b = t14._book(tok["sara"], MCAT)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration16_payouts_verify_signup.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+t = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwODBjZjNlMy05Y2JmLTRjNmEtOGI2YS0wMGZkN2NmY2IyZjEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2Nzg1LCJleHAiOjE3OTUxMjE1ODUsInZlciI6MH0.B4ZbjLhD-hnGvaFf5vsNJcauoANRZcfmHtdMVd4HFNw'
+listing = 'f3862934-f9dd-4894-bb1f-65195a6e1d8c'
+
+    def _book(t, listing):
+        d = requests.get(f"{API}/listings/{listing}/slots?days=14", timeout=30).json()
+&gt;       slots = [s["at"] for day in d["days"] for s in day["slots"] if s["available"]]
+                                    ^^^^^^^^^
+E       KeyError: 'days'
+
+tests/test_iteration14_security_promo_limits.py:78: KeyError</failure></testcase><testcase classname="tests.test_iteration16_payouts_verify_signup.TestAwaitingBank" name="test_release_waits_then_pay_waiting" time="0.019" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestConnect" name="test_status_and_onboarding" time="6.375" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestConnect" name="test_legacy_account_replaced" time="5.007" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestWebsite" name="test_https_only_and_public" time="0.626" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_gmail_rejected" time="0.122" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_bad_phone_rejected" time="0.134" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_signup_phone_dup_and_gate" time="0.745" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_demo_and_admin_not_gated" time="0.549" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_status_and_sms_unavailable" time="0.595" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_check_before_start" time="0.316" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_email_code_flow_real_send" time="1.243" /><testcase classname="tests.test_iteration16_payouts_verify_signup.TestSignupVerify" name="test_tries_expiry_hourly_unknown_domain" time="0.291" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_signup_stores_pending_phone" time="0.172" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_same_phone_second_unverified_signup_allowed" time="0.159" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_status_prefills_pending_phone" time="0.140" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_start_then_status_resume_fields" time="0.452" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_b_starts_before_a_verifies" time="0.285" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_check_saves_phone" time="0.249" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_b_check_blocked_after_a_verified" time="0.126" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_signup_with_verified_phone_blocked" time="0.138" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestPendingPhone" name="test_school_email_unique_among_verified" time="0.138"><failure message="assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration17_verify_payout_fixes.TestPendingPhone object at 0xffc761136490&gt;
+
+    def test_school_email_unique_among_verified(self):
+        r = _signup("d", phone=_phone())
+&gt;       assert r.status_code == 200
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration17_verify_payout_fixes.py:122: AssertionError</failure></testcase><testcase classname="tests.test_iteration17_verify_payout_fixes.TestVerifyStartLimit" name="test_route_has_rate_limit_20_per_hour" time="0.000" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestVerifyStartLimit" name="test_client_key_trusts_leftmost_xff" time="0.001"><failure message="AssertionError: assert False&#10; +  where False = &lt;built-in method endswith of str object at 0xffc74ddd3390&gt;(':1.2.3.4')&#10; +    where &lt;built-in method endswith of str object at 0xffc74ddd3390&gt; = '/api/auth/verify/start::10.0.0.9'.endswith&#10; +      where '/api/auth/verify/start::10.0.0.9' = &lt;function client_key at 0xffc75c283100&gt;(namespace(headers={'x-forwarded-for': '1.2.3.4, 10.0.0.9'}, client=None, url=namespace(path='/api/auth/verify/start')))&#10; +        where &lt;function client_key at 0xffc75c283100&gt; = &lt;module 'core' from '/app/backend/core.py'&gt;.client_key">self = &lt;test_iteration17_verify_payout_fixes.TestVerifyStartLimit object at 0xffc76114c6d0&gt;
+
+    def test_client_key_trusts_leftmost_xff(self):
+        import core
+        req = SimpleNamespace(headers={"x-forwarded-for": "1.2.3.4, 10.0.0.9"}, client=None, url=SimpleNamespace(path="/api/auth/verify/start"))
+        print("client_key -&gt;", core.client_key(req))
+&gt;       assert core.client_key(req).endswith(":1.2.3.4")  # documents behaviour (spoofable if ingress appends)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert False
+E        +  where False = &lt;built-in method endswith of str object at 0xffc74ddd3390&gt;(':1.2.3.4')
+E        +    where &lt;built-in method endswith of str object at 0xffc74ddd3390&gt; = '/api/auth/verify/start::10.0.0.9'.endswith
+E        +      where '/api/auth/verify/start::10.0.0.9' = &lt;function client_key at 0xffc75c283100&gt;(namespace(headers={'x-forwarded-for': '1.2.3.4, 10.0.0.9'}, client=None, url=namespace(path='/api/auth/verify/start')))
+E        +        where &lt;function client_key at 0xffc75c283100&gt; = &lt;module 'core' from '/app/backend/core.py'&gt;.client_key
+
+tests/test_iteration17_verify_payout_fixes.py:144: AssertionError</failure></testcase><testcase classname="tests.test_iteration17_verify_payout_fixes.TestAwaitingBankAuto" name="test_tip_on_awaiting_bank_adds_payout" time="0.009" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestAwaitingBankAuto" name="test_sweep_pays_when_active_and_waits_when_not" time="0.019" /><testcase classname="tests.test_iteration17_verify_payout_fixes.TestAwaitingBankAuto" name="test_account_updated_webhook_pays_waiting" time="0.026" /><testcase classname="tests.test_iteration2_features.TestUploads" name="test_upload_requires_auth" time="0.146" /><testcase classname="tests.test_iteration2_features.TestUploads" name="test_upload_and_retrieve" time="2.288" /><testcase classname="tests.test_iteration2_features.TestUploads" name="test_upload_unsupported_type" time="0.136" /><testcase classname="tests.test_iteration2_features.TestUploads" name="test_get_file_not_found" time="0.128" /><testcase classname="tests.test_iteration2_features.TestStripeConnectDegraded" name="test_onboarding_returns_503_with_placeholder" time="5.405"><failure message="AssertionError: {&quot;url&quot;:&quot;https://connect.stripe.com/setup/c/acct_1Ub4zrAyyW5qZ5UP/QlvEnVeyr0jE&quot;,&quot;stripe_account_id&quot;:&quot;acct_1Ub4zrAyyW5qZ5UP&quot;}&#10;assert 200 == 503&#10; +  where 200 = &lt;Response [200]&gt;.status_code">self = &lt;test_iteration2_features.TestStripeConnectDegraded object at 0xffc760fdd8d0&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODA0LCJleHAiOjE3OTUxMjE2MDQsInZlciI6MH0.bwqN_xg0rUQjOKAow4Gfd60o1kr9yzkwdY56wjQzzTo'
+
+    def test_onboarding_returns_503_with_placeholder(self, maya_token):
+        r = requests.post(
+            f"{BASE_URL}/api/stripe/connect/onboarding",
+            headers={"Authorization": f"Bearer {maya_token}"},
+            timeout=30,
+        )
+&gt;       assert r.status_code == 503, r.text
+E       AssertionError: {"url":"https://connect.stripe.com/setup/c/acct_1Ub4zrAyyW5qZ5UP/QlvEnVeyr0jE","stripe_account_id":"acct_1Ub4zrAyyW5qZ5UP"}
+E       assert 200 == 503
+E        +  where 200 = &lt;Response [200]&gt;.status_code
+
+tests/test_iteration2_features.py:92: AssertionError</failure></testcase><testcase classname="tests.test_iteration2_features.TestStripeConnectDegraded" name="test_connect_status_configured_false" time="0.742"><failure message="AssertionError: assert True is False&#10; +  where True = &lt;built-in method get of dict object at 0xffc75ec54680&gt;('configured')&#10; +    where &lt;built-in method get of dict object at 0xffc75ec54680&gt; = {'configured': True, 'waiting_cents': 0, 'state': 'not_set_up', 'connected': True, ...}.get">self = &lt;test_iteration2_features.TestStripeConnectDegraded object at 0xffc760fde050&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODA0LCJleHAiOjE3OTUxMjE2MDQsInZlciI6MH0.bwqN_xg0rUQjOKAow4Gfd60o1kr9yzkwdY56wjQzzTo'
+
+    def test_connect_status_configured_false(self, maya_token):
+        r = requests.get(
+            f"{BASE_URL}/api/stripe/connect/status",
+            headers={"Authorization": f"Bearer {maya_token}"},
+            timeout=30,
+        )
+        assert r.status_code == 200, r.text
+        data = r.json()
+&gt;       assert data.get("configured") is False
+E       AssertionError: assert True is False
+E        +  where True = &lt;built-in method get of dict object at 0xffc75ec54680&gt;('configured')
+E        +    where &lt;built-in method get of dict object at 0xffc75ec54680&gt; = {'configured': True, 'waiting_cents': 0, 'state': 'not_set_up', 'connected': True, ...}.get
+
+tests/test_iteration2_features.py:103: AssertionError</failure></testcase><testcase classname="tests.test_iteration2_features.TestStripeConnectDegraded" name="test_checkout_returns_503" time="0.594"><failure message="AssertionError: expected at least one paid listing from maya&#10;assert None">self = &lt;test_iteration2_features.TestStripeConnectDegraded object at 0xffc760fde750&gt;
+sara_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwODBjZjNlMy05Y2JmLTRjNmEtOGI2YS0wMGZkN2NmY2IyZjEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODEzLCJleHAiOjE3OTUxMjE2MTMsInZlciI6MH0.N8DHfHmiftPDvtpBd8lxezeZQ2VMLSFDaVdzMrRWJO8'
+maya_user = {'id': 'cea5d32f-88b3-4dc0-89e7-20f064953e51', 'email': 'maya@urezource.ca', 'display_name': 'Maya Chen', 'role': 'user', ...}
+
+    def test_checkout_returns_503(self, sara_token, maya_user):
+        # sara books one of maya's listings
+        listings = requests.get(f"{BASE_URL}/api/listings", timeout=30).json()
+        # pick a paid listing not owned by sara
+        paid = next((l for l in listings if l["price_cents"] &gt; 0 and l["provider_id"] == maya_user["id"]), None)
+&gt;       assert paid, "expected at least one paid listing from maya"
+E       AssertionError: expected at least one paid listing from maya
+E       assert None
+
+tests/test_iteration2_features.py:111: AssertionError</failure></testcase><testcase classname="tests.test_iteration2_features.TestVerifyCode" name="test_send_code_rejects_gmail" time="0.155" /><testcase classname="tests.test_iteration2_features.TestVerifyCode" name="test_send_code_accepts_ca" time="0.498" /><testcase classname="tests.test_iteration2_features.TestVerifyCode" name="test_confirm_flow_via_db" time="0.170"><skipped type="pytest.skip" message="send-code returned 429; likely email delivery limitation">/app/backend/tests/test_iteration2_features.py:174: send-code returned 429; likely email delivery limitation</skipped></testcase><testcase classname="tests.test_iteration2_features.TestShareAndPhotos" name="test_create_listing_with_photos" time="0.892"><failure message="AssertionError: {&quot;detail&quot;:&quot;Not Found&quot;}&#10;assert 404 == 200&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration2_features.TestShareAndPhotos object at 0xffc760fdf710&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODA0LCJleHAiOjE3OTUxMjE2MDQsInZlciI6MH0.bwqN_xg0rUQjOKAow4Gfd60o1kr9yzkwdY56wjQzzTo'
+
+    def test_create_listing_with_photos(self, maya_token):
+        # upload a photo
+        png = _make_png_bytes(color=(80, 120, 60))
+        up = requests.post(
+            f"{BASE_URL}/api/uploads",
+            files={"file": ("TEST_share.png", png, "image/png")},
+            headers={"Authorization": f"Bearer {maya_token}"}, timeout=120,
+        )
+        assert up.status_code == 200, up.text
+        photo_id = up.json()["id"]
+    
+        rl = requests.post(
+            f"{BASE_URL}/api/listings",
+            json={
+                "title": "TEST_ListingWithPhoto",
+                "description": "test listing with photo",
+                "category_slug": "tutoring",
+                "listing_type": "service",
+                "price_cents": 1000,
+                "currency": "cad",
+                "photos": [photo_id],
+                "location": "TEST",
+                "availability": "TEST",
+                "cancellation_policy": "flexible",
+            },
+            headers={"Authorization": f"Bearer {maya_token}"}, timeout=30,
+        )
+        assert rl.status_code == 200, rl.text
+        listing = rl.json()
+        assert listing["photos"] == [photo_id]
+    
+        # GET returns photos
+        rg = requests.get(f"{BASE_URL}/api/listings/{listing['id']}", timeout=30)
+        assert rg.status_code == 200
+        assert rg.json()["photos"] == [photo_id]
+    
+        # share link
+        rs = requests.get(f"{BASE_URL}/api/listings/{listing['id']}/share", timeout=30)
+&gt;       assert rs.status_code == 200, rs.text
+E       AssertionError: {"detail":"Not Found"}
+E       assert 404 == 200
+E        +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration2_features.py:249: AssertionError</failure></testcase><testcase classname="tests.test_iteration2_features.TestShareAndPhotos" name="test_share_missing_listing" time="1.908" /><testcase classname="tests.test_iteration3_features.TestNotificationEndpoints" name="test_list_notifications_requires_auth" time="0.132" /><testcase classname="tests.test_iteration3_features.TestNotificationEndpoints" name="test_unread_count_returns_int" time="0.717" /><testcase classname="tests.test_iteration3_features.TestNotificationEndpoints" name="test_list_notifications_returns_array" time="0.158" /><testcase classname="tests.test_iteration3_features.TestNotificationEndpoints" name="test_read_all" time="30.499" /><testcase classname="tests.test_iteration3_features.TestBookingCreatesNotification" name="test_booking_notif_for_provider" time="0.964"><failure message="AssertionError: Maya must have at least one active listing (seed data)&#10;assert []">self = &lt;test_iteration3_features.TestBookingCreatesNotification object at 0xffc760ff4b10&gt;
+tokens = {'maya': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODE3LCJleHAiOjE3OTUxMjE2MTcsInZlciI6MH0.GrYJnZd10v1ojuEVmQ6BaWwyxWZSOPLU4EU4z4KQqq4'}
+users = {'maya': {'id': 'cea5d32f-88b3-4dc0-89e7-20f064953e51', 'email': 'maya@urezource.ca', 'display_name': 'Maya Chen', 'ro...6bddbd3-ad6f-4713-b69e-80546b389891', 'email': 'liam@urezource.ca', 'display_name': 'Liam Patel', 'role': 'user', ...}}
+
+    def test_booking_notif_for_provider(self, tokens, users):
+        # Ensure Maya wants booking notifications
+        r0 = requests.patch(f"{API}/auth/me", headers=_auth(tokens["maya"]),
+                            json={"notify_bookings": True}, timeout=30)
+        assert r0.status_code == 200
+    
+        # Clear existing
+        requests.post(f"{API}/notifications/read-all", headers=_auth(tokens["maya"]), timeout=30)
+        before = requests.get(f"{API}/notifications/unread-count", headers=_auth(tokens["maya"])).json()["count"]
+        assert before == 0
+    
+        # Find one of Maya's listings
+        r = requests.get(f"{API}/listings", params={"limit": 50}, timeout=30)
+        assert r.status_code == 200
+        mayas = [l for l in r.json() if l["provider_id"] == users["maya"]["id"]]
+&gt;       assert mayas, "Maya must have at least one active listing (seed data)"
+E       AssertionError: Maya must have at least one active listing (seed data)
+E       assert []
+
+tests/test_iteration3_features.py:90: AssertionError</failure></testcase><testcase classname="tests.test_iteration3_features.TestMessageNotification" name="test_message_notif_for_recipient" time="1.808" /><testcase classname="tests.test_iteration3_features.TestNotificationPreferences" name="test_disable_notify_bookings_suppresses_notif" time="0.565"><failure message="assert []">self = &lt;test_iteration3_features.TestNotificationPreferences object at 0xffc760fdef50&gt;
+tokens = {'maya': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODE3LCJleHAiOjE3OTUxMjE2MTcsInZlciI6MH0.GrYJnZd10v1ojuEVmQ6BaWwyxWZSOPLU4EU4z4KQqq4'}
+users = {'maya': {'id': 'cea5d32f-88b3-4dc0-89e7-20f064953e51', 'email': 'maya@urezource.ca', 'display_name': 'Maya Chen', 'ro...6bddbd3-ad6f-4713-b69e-80546b389891', 'email': 'liam@urezource.ca', 'display_name': 'Liam Patel', 'role': 'user', ...}}
+
+    def test_disable_notify_bookings_suppresses_notif(self, tokens, users):
+        # Turn off bookings notifications on Maya
+        r = requests.patch(f"{API}/auth/me", headers=_auth(tokens["maya"]),
+                           json={"notify_bookings": False}, timeout=30)
+        assert r.status_code == 200
+        assert r.json()["notify_bookings"] is False
+    
+        requests.post(f"{API}/notifications/read-all", headers=_auth(tokens["maya"]))
+        before = requests.get(f"{API}/notifications/unread-count", headers=_auth(tokens["maya"])).json()["count"]
+        assert before == 0
+    
+        # find a Maya listing
+        listings = requests.get(f"{API}/listings", params={"limit": 50}).json()
+        mayas = [l for l in listings if l["provider_id"] == users["maya"]["id"]]
+&gt;       assert mayas
+E       assert []
+
+tests/test_iteration3_features.py:161: AssertionError</failure></testcase><testcase classname="tests.test_iteration3_features.TestNotificationPreferences" name="test_disable_notify_messages_suppresses_notif" time="1.837" /><testcase classname="tests.test_iteration3_features.TestProfilePreferencesPersistence" name="test_patch_all_toggles" time="0.442" /><testcase classname="tests.test_iteration3_features.TestLeaderboard" name="test_leaderboard_shape" time="0.141"><skipped type="pytest.skip" message="no leaderboard entries — seed reviews missing">/app/backend/tests/test_iteration3_features.py:228: no leaderboard entries — seed reviews missing</skipped></testcase><testcase classname="tests.test_iteration3_features.TestLeaderboard" name="test_leaderboard_filtered_by_institution" time="0.136" /><testcase classname="tests.test_iteration3_features.TestSupport" name="test_support_requires_auth" time="0.186" /><testcase classname="tests.test_iteration3_features.TestSupport" name="test_support_creates_ticket" time="0.121" /><testcase classname="tests.test_iteration4_features.TestSmoke" name="test_login_maya" time="0.190" /><testcase classname="tests.test_iteration4_features.TestSmoke" name="test_list_listings" time="0.129"><failure message="assert 0 &gt; 0&#10; +  where 0 = len([])&#10; +    where [] = json()&#10; +      where json = &lt;Response [200]&gt;.json">self = &lt;test_iteration4_features.TestSmoke object at 0xffc761002590&gt;
+
+    def test_list_listings(self):
+        r = requests.get(f"{API}/listings", timeout=20)
+        assert r.status_code == 200
+        assert isinstance(r.json(), list)
+&gt;       assert len(r.json()) &gt; 0
+E       assert 0 &gt; 0
+E        +  where 0 = len([])
+E        +    where [] = json()
+E        +      where json = &lt;Response [200]&gt;.json
+
+tests/test_iteration4_features.py:53: AssertionError</failure></testcase><testcase classname="tests.test_iteration4_features.TestSmoke" name="test_list_categories" time="0.151" /><testcase classname="tests.test_iteration4_features.TestGroupGuideCreate" name="test_create_guide_with_co_author_emails" time="0.450" /><testcase classname="tests.test_iteration4_features.TestGroupGuideCreate" name="test_list_guides_includes_group_guide" time="0.128" /><testcase classname="tests.test_iteration4_features.TestGroupGuideCreate" name="test_get_guide_increments_views_and_has_co_authors" time="0.271" /><testcase classname="tests.test_iteration4_features.TestCoAuthorMutations" name="test_add_co_author_non_author_forbidden" time="0.326" /><testcase classname="tests.test_iteration4_features.TestCoAuthorMutations" name="test_add_co_author_unknown_email_404" time="0.135" /><testcase classname="tests.test_iteration4_features.TestCoAuthorMutations" name="test_add_co_author_own_email_400" time="0.126" /><testcase classname="tests.test_iteration4_features.TestCoAuthorMutations" name="test_add_co_author_duplicate_409" time="0.133" /><testcase classname="tests.test_iteration4_features.TestCoAuthorMutations" name="test_remove_co_author_unrelated_user_forbidden" time="0.132" /><testcase classname="tests.test_iteration4_features.TestCoAuthorMutations" name="test_co_author_can_remove_self" time="0.419" /><testcase classname="tests.test_iteration4_features.TestCoAuthorMutations" name="test_primary_author_can_remove" time="0.285" /><testcase classname="tests.test_iteration4_features.TestCoAuthorNotification" name="test_liam_receives_co_author_notification" time="0.870" /><testcase classname="tests.test_iteration5_features.TestForgotPassword" name="test_known_email_returns_ok" time="0.253" /><testcase classname="tests.test_iteration5_features.TestForgotPassword" name="test_unknown_email_returns_ok" time="0.137" /><testcase classname="tests.test_iteration5_features.TestResetPassword" name="test_reset_flow" time="1.333" /><testcase classname="tests.test_iteration5_features.TestResetPassword" name="test_expired_token_400" time="0.438" /><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_wrong_current" time="0.342" /><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_change_pw_invalidates_old_token" time="0.902" /><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_delete_throwaway_account" time="1.381" /><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_session_bogus" time="0.211" /><testcase classname="tests.test_iteration5_features.TestChangePasswordAndDelete" name="test_apple_bogus" time="0.129" /><testcase classname="tests.test_iteration5_features.TestListingsPauseAndPatch" name="test_pause_hides_from_public" time="0.759"><failure message="assert False&#10; +  where False = any(&lt;generator object TestListingsPauseAndPatch.test_pause_hides_from_public.&lt;locals&gt;.&lt;genexpr&gt; at 0xffc76104ba00&gt;)">self = &lt;test_iteration5_features.TestListingsPauseAndPatch object at 0xffc761026910&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODY0LCJleHAiOjE3OTUxMjE2NjQsInZlciI6MH0.GClnk0xH1CCI8pOPHPgFU1TsMulVoEBZYBCwR7vsmmg'
+
+    def test_pause_hides_from_public(self, maya_token):
+        cats = requests.get(f"{API}/categories", timeout=10).json()
+        c = requests.post(f"{API}/listings", headers=H(maya_token), json={
+            "title": "TEST_iter5 pause test", "description": "to-be-paused",
+            "category_slug": cats[0]["slug"], "listing_type": "service",
+            "price_cents": 2000, "currency": "CAD",
+        }, timeout=15)
+        assert c.status_code in (200, 201)
+        lid = c.json()["id"]
+    
+        pub = requests.get(f"{API}/listings", timeout=10).json()
+&gt;       assert any(l["id"] == lid for l in pub)
+E       assert False
+E        +  where False = any(&lt;generator object TestListingsPauseAndPatch.test_pause_hides_from_public.&lt;locals&gt;.&lt;genexpr&gt; at 0xffc76104ba00&gt;)
+
+tests/test_iteration5_features.py:230: AssertionError</failure></testcase><testcase classname="tests.test_iteration5_features.TestListingsPauseAndPatch" name="test_favorites_ids" time="0.320" /><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_essay_mill_held" time="1.099" /><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_normal_listing_safe" time="0.462"><failure message="AssertionError: assert 'pending_payouts' == 'active'&#10;  &#10;  - active&#10;  + pending_payouts">self = &lt;test_iteration5_features.TestJevListingModeration object at 0xffc761027fd0&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODY0LCJleHAiOjE3OTUxMjE2NjQsInZlciI6MH0.GClnk0xH1CCI8pOPHPgFU1TsMulVoEBZYBCwR7vsmmg'
+
+    def test_normal_listing_safe(self, maya_token):
+        cats = requests.get(f"{API}/categories", timeout=10).json()
+        r = requests.post(f"{API}/listings", headers=H(maya_token), json={
+            "title": "TEST_iter5 photography session",
+            "description": "Professional grad portraits with 20 edited photos",
+            "category_slug": cats[0]["slug"], "listing_type": "service",
+            "price_cents": 8000, "currency": "CAD",
+        }, timeout=30)
+        assert r.status_code in (200, 201)
+        doc = r.json()
+&gt;       assert doc["status"] == "active"
+E       AssertionError: assert 'pending_payouts' == 'active'
+E         
+E         - active
+E         + pending_payouts
+
+tests/test_iteration5_features.py:298: AssertionError</failure></testcase><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_moderation_remove" time="0.534" /><testcase classname="tests.test_iteration5_features.TestJevListingModeration" name="test_non_admin_moderation_403" time="0.313" /><testcase classname="tests.test_iteration5_features.TestJevChatGuard" name="test_scam_text_flagged" time="0.631" /><testcase classname="tests.test_iteration5_features.TestJevChatGuard" name="test_normal_text_not_flagged" time="0.592" /><testcase classname="tests.test_iteration5_features.TestJevChatGuard" name="test_conversations_has_unread" time="0.319" /><testcase classname="tests.test_iteration5_features.TestJevReviewSpam" name="test_spammy_review_held" time="0.574"><failure message="assert 403 in (200, 201)&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration5_features.TestJevReviewSpam object at 0xffc761031250&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODY0LCJleHAiOjE3OTUxMjE2NjQsInZlciI6MH0.GClnk0xH1CCI8pOPHPgFU1TsMulVoEBZYBCwR7vsmmg'
+sara_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwODBjZjNlMy05Y2JmLTRjNmEtOGI2YS0wMGZkN2NmY2IyZjEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODY5LCJleHAiOjE3OTUxMjE2NjksInZlciI6NH0.Qat8tCHxYIWc5UY9sFlP23-PwPVeN3-Ln3l-cvFRyFc'
+
+    def test_spammy_review_held(self, maya_token, sara_token):
+        # Create a fresh listing by maya, book+pay+complete as sara, then review as sara
+        cats = requests.get(f"{API}/categories", timeout=10).json()
+        lr = requests.post(f"{API}/listings", headers=H(maya_token), json={
+            "title": "TEST_iter5 review-spam listing", "description": "legit service",
+            "category_slug": cats[0]["slug"], "listing_type": "service",
+            "price_cents": 1000, "currency": "CAD",
+        }, timeout=30)
+&gt;       assert lr.status_code in (200, 201)
+E       assert 403 in (200, 201)
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration5_features.py:358: AssertionError</failure></testcase><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_search_q" time="0.128" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_filter_tag" time="0.122" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_tags_endpoint" time="0.117" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_bookmark_toggle" time="0.709" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_suggest_tags_housing" time="0.195" /><testcase classname="tests.test_iteration5_features.TestGuidesSearchTagsBookmarks" name="test_delete_by_non_author_forbidden" time="0.713" /><testcase classname="tests.test_iteration5_features.TestBookingsAndProfile" name="test_cancel_paid_refund" time="0.577"><failure message="KeyError: 'id'">self = &lt;test_iteration5_features.TestBookingsAndProfile object at 0xffc761033e50&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODY0LCJleHAiOjE3OTUxMjE2NjQsInZlciI6MH0.GClnk0xH1CCI8pOPHPgFU1TsMulVoEBZYBCwR7vsmmg'
+sara_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwODBjZjNlMy05Y2JmLTRjNmEtOGI2YS0wMGZkN2NmY2IyZjEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODcxLCJleHAiOjE3OTUxMjE2NzEsInZlciI6NH0.-QHM0rbf8BI5XF_lNKT_vbQyoH3qG8ahZV-t1jr8bmk'
+
+    def test_cancel_paid_refund(self, maya_token, sara_token):
+        cats = requests.get(f"{API}/categories", timeout=10).json()
+        lr = requests.post(f"{API}/listings", headers=H(maya_token), json={
+            "title": "TEST_iter5 cancel-refund listing", "description": "to cancel",
+            "category_slug": cats[0]["slug"], "listing_type": "service",
+            "price_cents": 1500, "currency": "CAD",
+        }, timeout=30)
+&gt;       lid = lr.json()["id"]
+              ^^^^^^^^^^^^^^^
+E       KeyError: 'id'
+
+tests/test_iteration5_features.py:451: KeyError</failure></testcase><testcase classname="tests.test_iteration5_features.TestBookingsAndProfile" name="test_cancel_completed_409" time="0.592"><failure message="KeyError: 'id'">self = &lt;test_iteration5_features.TestBookingsAndProfile object at 0xffc7610384d0&gt;
+maya_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODY0LCJleHAiOjE3OTUxMjE2NjQsInZlciI6MH0.GClnk0xH1CCI8pOPHPgFU1TsMulVoEBZYBCwR7vsmmg'
+sara_token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwODBjZjNlMy05Y2JmLTRjNmEtOGI2YS0wMGZkN2NmY2IyZjEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODcyLCJleHAiOjE3OTUxMjE2NzIsInZlciI6NH0.usL35xLC5guzoQtEzD1Eq3c9tpNOzhr1aIeejF-MKVY'
+
+    def test_cancel_completed_409(self, maya_token, sara_token):
+        cats = requests.get(f"{API}/categories", timeout=10).json()
+        lr = requests.post(f"{API}/listings", headers=H(maya_token), json={
+            "title": "TEST_iter5 completed-cancel", "description": "x",
+            "category_slug": cats[0]["slug"], "listing_type": "service",
+            "price_cents": 500, "currency": "CAD",
+        }, timeout=30)
+&gt;       lid = lr.json()["id"]
+              ^^^^^^^^^^^^^^^
+E       KeyError: 'id'
+
+tests/test_iteration5_features.py:478: KeyError</failure></testcase><testcase classname="tests.test_iteration5_features.TestBookingsAndProfile" name="test_public_profile" time="0.452" /><testcase classname="tests.test_iteration7_security.TestRedosSEC001" name="test_listings_q_catastrophic_is_fast" time="0.143" /><testcase classname="tests.test_iteration7_security.TestRedosSEC001" name="test_guides_q_catastrophic_is_fast" time="0.080" /><testcase classname="tests.test_iteration7_security.TestRedosSEC001" name="test_guides_tag_catastrophic_is_fast" time="0.090" /><testcase classname="tests.test_iteration7_security.TestRedosSEC001" name="test_institutions_q_catastrophic_is_fast" time="0.088" /><testcase classname="tests.test_iteration7_security.TestRedosSEC001" name="test_normal_search_still_works_listings" time="0.093" /><testcase classname="tests.test_iteration7_security.TestRedosSEC001" name="test_normal_search_still_works_guides" time="0.083" /><testcase classname="tests.test_iteration7_security.TestVerifiedBadgeSEC002" name="test_signup_user_not_verified" time="0.123" /><testcase classname="tests.test_iteration7_security.TestVerifiedBadgeSEC002" name="test_patch_institution_sets_name_not_verified" time="0.188" /><testcase classname="tests.test_iteration7_security.TestVerifiedBadgeSEC002" name="test_patch_bogus_institution_404" time="0.095" /><testcase classname="tests.test_iteration7_security.TestVerifiedBadgeSEC002" name="test_verify_send_code_rejects_demo_domain" time="0.090"><failure message="AssertionError: expected 400/404, got 403: {&quot;detail&quot;:&quot;Please verify your school email and phone first.&quot;}&#10;assert 403 in (400, 404)&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration7_security.TestVerifiedBadgeSEC002 object at 0xffc7610465d0&gt;
+s = &lt;requests.sessions.Session object at 0xffc75d1b3d10&gt;
+throwaway = {'access_token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkMTY0MThiYi1kOGRkLTRhZWItODE1Ni1hYTE3NTQwNzJiY2MiLCJ...6-aa1754072bcc', 'email': 'test_sec002_b70d4041@example.com', 'display_name': 'SEC002 Throwaway', 'role': 'user', ...}}
+
+    def test_verify_send_code_rejects_demo_domain(self, s, throwaway):
+        token = throwaway["access_token"]
+        r = s.post(f"{API}/verify/send-code", json={"school_email": "test@example.com"},
+                   headers={"Authorization": f"Bearer {token}"}, timeout=15)
+        # Should 400 for a non-institutional domain
+&gt;       assert r.status_code in (400, 404), f"expected 400/404, got {r.status_code}: {r.text}"
+E       AssertionError: expected 400/404, got 403: {"detail":"Please verify your school email and phone first."}
+E       assert 403 in (400, 404)
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration7_security.py:150: AssertionError</failure></testcase><testcase classname="tests.test_iteration7_security.TestWebhookSEC003" name="test_webhook_unsigned_returns_503" time="0.408"><skipped type="pytest.skip" message="No non-maya listing to book">/app/backend/tests/test_iteration7_security.py:180: No non-maya listing to book</skipped></testcase><testcase classname="tests.test_iteration7_security.TestWebhookSEC003" name="test_webhook_did_not_change_booking" time="0.000"><skipped type="pytest.skip" message="No non-maya listing to book">/app/backend/tests/test_iteration7_security.py:191: No non-maya listing to book</skipped></testcase><testcase classname="tests.test_iteration7_security.TestWebhookSEC003" name="test_demo_pay_still_works" time="0.000"><skipped type="pytest.skip" message="No non-maya listing to book">/app/backend/tests/test_iteration7_security.py:197: No non-maya listing to book</skipped></testcase><testcase classname="tests.test_iteration7_security.TestGuideEmailPIISEC004" name="test_create_response_includes_email_for_author" time="0.672" /><testcase classname="tests.test_iteration7_security.TestGuideEmailPIISEC004" name="test_anon_list_guides_no_email" time="0.086" /><testcase classname="tests.test_iteration7_security.TestGuideEmailPIISEC004" name="test_anon_get_guide_no_email" time="0.081" /><testcase classname="tests.test_iteration7_security.TestGuideEmailPIISEC004" name="test_users_endpoint_no_email" time="0.164" /><testcase classname="tests.test_iteration7_security.TestGuideEmailPIISEC004" name="test_author_sees_email_on_detail" time="0.087" /><testcase classname="tests.test_iteration7_security.TestGuideEmailPIISEC004" name="test_co_author_detail_no_email" time="0.096" /><testcase classname="tests.test_iteration7_security.TestBruteForce" name="test_login_lockout_after_10_wrong" time="0.908" /><testcase classname="tests.test_iteration7_security.TestBruteForce" name="test_maya_login_still_succeeds" time="0.136" /><testcase classname="tests.test_iteration7_security.TestBruteForce" name="test_forgot_password_rate_limit" time="0.714"><failure message="AssertionError: Expected first 8 to be 200, got [200, 200, 200, 200, 200, 200, 429, 429]&#10;assert [200, 200, 20...200, 200, ...] == [200, 200, 20...200, 200, ...]&#10;  &#10;  At index 6 diff: 429 != 200&#10;  Use -v to get more diff">self = &lt;test_iteration7_security.TestBruteForce object at 0xffc76104e690&gt;
+s = &lt;requests.sessions.Session object at 0xffc75d1b3d10&gt;
+
+    def test_forgot_password_rate_limit(self, s):
+        # core.py: rate_limit(8, 60) on /forgot-password: 9th call -&gt; 429
+        statuses = []
+        fake = f"TEST_bf_fp_{uuid.uuid4().hex[:8]}@example.com"
+        for i in range(9):
+            r = s.post(f"{API}/auth/forgot-password", json={"email": fake}, timeout=10)
+            statuses.append(r.status_code)
+&gt;       assert statuses[:8] == [200] * 8, f"Expected first 8 to be 200, got {statuses[:8]}"
+E       AssertionError: Expected first 8 to be 200, got [200, 200, 200, 200, 200, 200, 429, 429]
+E       assert [200, 200, 20...200, 200, ...] == [200, 200, 20...200, 200, ...]
+E         
+E         At index 6 diff: 429 != 200
+E         Use -v to get more diff
+
+tests/test_iteration7_security.py:288: AssertionError</failure></testcase><testcase classname="tests.test_iteration7_security.TestCORS" name="test_evil_origin_blocked" time="0.088" /><testcase classname="tests.test_iteration7_security.TestCORS" name="test_preview_origin_allowed" time="0.076" /><testcase classname="tests.test_iteration8_features.TestBrandLogo" name="test_logo_returns_png" time="0.186" /><testcase classname="tests.test_iteration8_features.TestAlertPreferences" name="test_patch_notify_guides_and_receipts" time="0.696" /><testcase classname="tests.test_iteration8_features.TestAlertPreferences" name="test_patch_booleans_round_trip" time="0.197" /><testcase classname="tests.test_iteration8_features.TestBookingReceipt" name="test_pay_marks_paid_and_attempts_receipt" time="0.205"><skipped type="pytest.skip" message="No active listing by another provider available">/app/backend/tests/test_iteration8_features.py:113: No active listing by another provider available</skipped></testcase><testcase classname="tests.test_iteration8_features.TestBookingReceipt" name="test_pay_with_notify_receipts_false" time="0.201"><skipped type="pytest.skip" message="No active listing by another provider available">/app/backend/tests/test_iteration8_features.py:113: No active listing by another provider available</skipped></testcase><testcase classname="tests.test_iteration8_features.TestSchoolGuideNotifications" name="test_fanout_respects_notify_guides" time="7.421" /><testcase classname="tests.test_iteration8_features.TestRegression" name="test_login_and_me" time="0.169" /><testcase classname="tests.test_iteration8_features.TestRegression" name="test_explore_listings" time="0.093"><failure message="assert (True and 0 &gt;= 1)&#10; +  where True = isinstance([], list)&#10; +  and   0 = len([])">self = &lt;test_iteration8_features.TestRegression object at 0xffc76105f090&gt;
+session = &lt;requests.sessions.Session object at 0xffc75d1fa150&gt;
+
+    def test_explore_listings(self, session):
+        r = session.get(f"{API}/listings", timeout=20)
+        assert r.status_code == 200
+        data = r.json()
+&gt;       assert isinstance(data, list) and len(data) &gt;= 1
+E       assert (True and 0 &gt;= 1)
+E        +  where True = isinstance([], list)
+E        +  and   0 = len([])
+
+tests/test_iteration8_features.py:263: AssertionError</failure></testcase><testcase classname="tests.test_iteration8_features.TestRegression" name="test_booking_create_only" time="0.089"><skipped type="pytest.skip" message="No active listing by another provider available">/app/backend/tests/test_iteration8_features.py:113: No active listing by another provider available</skipped></testcase><testcase classname="tests.test_iteration9_trust_safety.TestBookingLifecycle" name="test_service_requires_valid_slot" time="0.713"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestBookingLifecycle object at 0xffc76106fd10&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_service_requires_valid_slot(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_svc_{uuid.uuid4().hex[:6]}")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_svc_68701c', price_cents = 2000, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestBookingLifecycle" name="test_rental_requires_dates_and_overlap_409" time="0.187"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestBookingLifecycle object at 0xffc761080350&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_rental_requires_dates_and_overlap_409(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], listing_type="rental",
+                                  title=f"TEST_iter9_rent_{uuid.uuid4().hex[:6]}", with_slots=False)
+
+tests/test_iteration9_trust_safety.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_rent_a91e89', price_cents = 2000, listing_type = 'rental'
+with_slots = False
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestBookingLifecycle" name="test_full_lifecycle_pay_tip_progress_complete" time="0.193"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestBookingLifecycle object at 0xffc761080950&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_full_lifecycle_pay_tip_progress_complete(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_full_{uuid.uuid4().hex[:6]}", price_cents=2000)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:155: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_full_826470', price_cents = 2000, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestBookingLifecycle" name="test_cancel_before_release_full_refund" time="0.316"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestBookingLifecycle object at 0xffc761080f90&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_cancel_before_release_full_refund(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_canc_{uuid.uuid4().hex[:6]}", price_cents=1500)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:202: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_canc_b5aca5', price_cents = 1500, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestBookingLifecycle" name="test_cancel_after_paid_out_409" time="0.176"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestBookingLifecycle object at 0xffc761081590&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_cancel_after_paid_out_409(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_paidout_{uuid.uuid4().hex[:6]}", price_cents=1000)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:215: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_paidout_11c2ae', price_cents = 1000
+listing_type = 'service', with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestBookingLifecycle" name="test_decline_of_paid_refunds" time="0.181"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestBookingLifecycle object at 0xffc761081b90&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_decline_of_paid_refunds(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_dec_{uuid.uuid4().hex[:6]}", price_cents=1200)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:227: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_dec_562dee', price_cents = 1200, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestDisputes" name="test_dispute_open_and_resolve_partial" time="0.461"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestDisputes object at 0xffc7610822d0&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+users = {'maya': {'id': 'cea5d32f-88b3-4dc0-89e7-20f064953e51', 'email': 'maya@urezource.ca', 'display_name': 'Maya Chen', 'ro...-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Admin', 'role': 'admin', ...}}
+
+    def test_dispute_open_and_resolve_partial(self, session, tokens, users):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_disp_{uuid.uuid4().hex[:6]}", price_cents=3000)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:244: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_disp_05cc2b', price_cents = 3000, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestAutoRelease" name="test_release_due_releases_past_release_at" time="0.163"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestAutoRelease object at 0xffc761082a90&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+users = {'maya': {'id': 'cea5d32f-88b3-4dc0-89e7-20f064953e51', 'email': 'maya@urezource.ca', 'display_name': 'Maya Chen', 'ro...-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Admin', 'role': 'admin', ...}}
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+
+    def test_release_due_releases_past_release_at(self, tokens, users, session):
+        """Set release_at to the past directly in Mongo, then call release_due() via import."""
+        import sys
+        sys.path.insert(0, "/app/backend")
+        from core import db  # noqa: WPS433
+        from routes.bookings import release_due  # noqa: WPS433
+    
+        # create + pay + provider-complete a booking
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_auto_{uuid.uuid4().hex[:6]}", price_cents=800)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:294: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_auto_205327', price_cents = 800, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestTips" name="test_tip_after_pay" time="0.171"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestTips object at 0xffc761083290&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_tip_after_pay(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_tip_{uuid.uuid4().hex[:6]}", price_cents=1000)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:317: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_tip_82c8f8', price_cents = 1000, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestTips" name="test_tip_over_max_400" time="0.174"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestTips object at 0xffc761083890&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_tip_over_max_400(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_tipmax_{uuid.uuid4().hex[:6]}", price_cents=1000)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:328: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_tipmax_57b960', price_cents = 1000, listing_type = 'service'
+with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestReports" name="test_cannot_report_self" time="0.203"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestReports object at 0xffc761084050&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+users = {'maya': {'id': 'cea5d32f-88b3-4dc0-89e7-20f064953e51', 'email': 'maya@urezource.ca', 'display_name': 'Maya Chen', 'ro...-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Admin', 'role': 'admin', ...}}
+
+    def test_cannot_report_self(self, session, tokens, users):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_rep_self_{uuid.uuid4().hex[:6]}")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:341: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_rep_self_f11dab', price_cents = 2000
+listing_type = 'service', with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestReports" name="test_duplicate_report" time="0.617"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestReports object at 0xffc761082610&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_duplicate_report(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_rep_dupe_{uuid.uuid4().hex[:6]}")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:347: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_rep_dupe_a5bfab', price_cents = 2000
+listing_type = 'service', with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestReports" name="test_resolve_dismiss" time="0.162"><failure message="AssertionError: create listing: 403 {&quot;detail&quot;:&quot;Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then.&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestReports object at 0xffc76106fa50&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_resolve_dismiss(self, session, tokens):
+&gt;       listing = _create_listing(session, tokens["maya"], title=f"TEST_iter9_rep_dismiss_{uuid.uuid4().hex[:6]}")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:356: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjZWE1ZDMyZi04OGIzLTRkYzAtODllNy0yMGYwNjQ5NTNlNTEiLCJpc3MiOiJ1cmV6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.nHCG0fM7KH12sVaRVp84HXRa4n8y6Oq5f5Ks1XE7_OE'
+title = 'TEST_iter9_rep_dismiss_9b9f7c', price_cents = 2000
+listing_type = 'service', with_slots = True
+description = 'Clean normal listing text for iteration 9 regression testing.'
+
+    def _create_listing(session, token, *, title="TEST_iter9", price_cents=2000, listing_type="service",
+                        with_slots=True, description="Clean normal listing text for iteration 9 regression testing."):
+        body = {
+            "title": title, "description": description,
+            "category_slug": "tutoring" if listing_type != "rental" else "textbooks",
+            "listing_type": listing_type, "price_cents": price_cents, "currency": "cad",
+            "photos": [], "cancellation_policy": "flexible",
+        }
+        if listing_type == "service" and with_slots:
+            body["weekly_availability"] = {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "18:00", "slot_minutes": 60}
+        r = session.post(f"{API}/listings", headers=_auth(token), json=body, timeout=20)
+&gt;       assert r.status_code == 200, f"create listing: {r.status_code} {r.text[:300]}"
+E       AssertionError: create listing: 403 {"detail":"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to 3 listings before then."}
+E       assert 403 == 200
+E        +  where 403 = &lt;Response [403]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestReports" name="test_suspend_and_unsuspend_user" time="0.384" /><testcase classname="tests.test_iteration9_trust_safety.TestReports" name="test_auto_flag_after_3_reporters" time="0.369" /><testcase classname="tests.test_iteration9_trust_safety.TestBlocks" name="test_block_hides_listings_and_blocks_messages_and_bookings" time="0.354"><failure message="AssertionError: listing should appear before block&#10;assert False&#10; +  where False = any(&lt;generator object TestBlocks.test_block_hides_listings_and_blocks_messages_and_bookings.&lt;locals&gt;.&lt;genexpr&gt; at 0xffc76104bbc0&gt;)">self = &lt;test_iteration9_trust_safety.TestBlocks object at 0xffc761084ed0&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+users = {'maya': {'id': 'cea5d32f-88b3-4dc0-89e7-20f064953e51', 'email': 'maya@urezource.ca', 'display_name': 'Maya Chen', 'ro...-f5af-4ca2-81c4-d2940c8e3166', 'email': 'admin@urezource.ca', 'display_name': 'uRezource Admin', 'role': 'admin', ...}}
+
+    def test_block_hides_listings_and_blocks_messages_and_bookings(self, session, tokens, users):
+        # Fresh provider so we don't pollute block-state across tests
+        email = f"TEST_iter9_blockedprov_{uuid.uuid4().hex[:8]}@example.com"
+        sr = session.post(f"{API}/auth/signup", json={
+            "email": email, "password": "Test1234!", "display_name": "TEST Prov", "role_mode": "rezourcing"
+        }, timeout=15).json()
+        prov_id = sr["user"]["id"]
+        prov_token = sr.get("access_token") or sr.get("token")
+        # Make the throwaway provider "verified_school"=true-ish via institution match + wait? Simpler:
+        # Bump created_at back + verified_school directly via a signed admin path is overkill. Instead
+        # use a modest listing price (&lt;=150) and still test block semantics (listings are new-account limited to 3).
+        listing = _create_listing(session, prov_token, title=f"TEST_iter9_blk_{uuid.uuid4().hex[:6]}", price_cents=500)
+    
+        # Confirm GET /listings as sara (auth) includes this listing before block
+        r_before = session.get(f"{API}/listings", params={"q": listing["title"]}, headers=_auth(tokens["sara"]), timeout=15)
+        assert r_before.status_code == 200
+&gt;       assert any(x["id"] == listing["id"] for x in r_before.json()), "listing should appear before block"
+E       AssertionError: listing should appear before block
+E       assert False
+E        +  where False = any(&lt;generator object TestBlocks.test_block_hides_listings_and_blocks_messages_and_bookings.&lt;locals&gt;.&lt;genexpr&gt; at 0xffc76104bbc0&gt;)
+
+tests/test_iteration9_trust_safety.py:428: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestOffApp" name="test_message_offapp_flagged" time="0.837" /><testcase classname="tests.test_iteration9_trust_safety.TestOffApp" name="test_normal_message_no_flag" time="0.243" /><testcase classname="tests.test_iteration9_trust_safety.TestOffApp" name="test_listing_with_venmo_held" time="0.165" /><testcase classname="tests.test_iteration9_trust_safety.TestNewAccountLimits" name="test_three_listings_max_for_new_unverified" time="1.159" /><testcase classname="tests.test_iteration9_trust_safety.TestNewAccountLimits" name="test_new_provider_cannot_take_booking_over_150" time="0.362"><failure message="AssertionError: {&quot;detail&quot;:&quot;Listing not found&quot;}&#10;assert 404 == 200&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration9_trust_safety.TestNewAccountLimits object at 0xffc761086dd0&gt;
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+tokens = {'admin': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmYzgyYmFhYy1mNWFmLTRjYTItODFjNC1kMjk0MGM4ZTMxNjYiLCJpc3MiOi...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTE2ODg3LCJleHAiOjE3OTUxMjE2ODcsInZlciI6MH0.bTmm7mTEQtugb8yAIWqZuM7d9RsYQEE2AeIth4fb5cg'}
+
+    def test_new_provider_cannot_take_booking_over_150(self, session, tokens):
+        email = f"TEST_iter9_bigprov_{uuid.uuid4().hex[:8]}@example.com"
+        sr = session.post(f"{API}/auth/signup", json={
+            "email": email, "password": "Test1234!", "display_name": "TEST Big Prov", "role_mode": "rezourcing"
+        }, timeout=15).json()
+        tok = sr.get("access_token") or sr.get("token")
+        listing = _create_listing(session, tok, title=f"TEST_iter9_big_{uuid.uuid4().hex[:6]}", price_cents=20000)
+&gt;       slot = _first_open_slot(session, listing["id"])
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_iteration9_trust_safety.py:513: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+session = &lt;requests.sessions.Session object at 0xffc75cf294d0&gt;
+listing_id = 'c2d8b683-84aa-4b86-9be4-79cd6b2972f0'
+
+    def _first_open_slot(session, listing_id):
+        r = session.get(f"{API}/listings/{listing_id}/slots?days=14", timeout=15)
+&gt;       assert r.status_code == 200, r.text
+E       AssertionError: {"detail":"Listing not found"}
+E       assert 404 == 200
+E        +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration9_trust_safety.py:105: AssertionError</failure></testcase><testcase classname="tests.test_iteration9_trust_safety.TestMeetupSpots" name="test_defaults_for_my_school" time="0.064" /><testcase classname="tests.test_iteration9_trust_safety.TestMeetupSpots" name="test_admin_add_and_delete_spot" time="0.195" /><testcase classname="tests.test_iteration9_trust_safety.TestPreferences" name="test_patch_notify_guides_receipts_theme_persist" time="0.211" /></testsuite></testsuites>

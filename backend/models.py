@@ -13,6 +13,7 @@ class SignupIn(BaseModel):
     password: str = Field(min_length=6, max_length=128)
     display_name: str = Field(min_length=1, max_length=80)
     role_mode: Role = "rezourcer"
+    phone: Optional[str] = Field(default=None, max_length=30)
 
 
 class LoginIn(BaseModel):

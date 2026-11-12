@@ -10,6 +10,7 @@ import { Button } from "@/src/ui";
 import { api } from "@/src/api";
 import { fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
+import { payInApp } from "@/src/stripePay";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(0)}`;
 
@@ -18,6 +19,7 @@ const STATUS: Record<string, { label: string; color: string; icon: IoniconsIconN
   paused: { label: "Paused", color: theme.colors.warning, icon: "pause-circle" },
   held: { label: "In review", color: theme.colors.brandSecondary, icon: "time" },
   removed: { label: "Removed", color: theme.colors.error, icon: "close-circle" },
+  pending_payouts: { label: "Waiting for payout setup", color: theme.colors.onSurface, icon: "card" },
 };
 
 export default function MyListings() {
@@ -40,6 +42,18 @@ export default function MyListings() {
       const u = await api(`/listings/${l.id}`, { method: "PATCH", body: JSON.stringify({ status: l.status === "paused" ? "active" : "paused" }) });
       setItems((p) => p.map((x) => x.id === l.id ? u : x));
       toast.success(u.status === "paused" ? "Listing paused — hidden from Explore" : "Listing is live again");
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(null); }
+  };
+
+  const boost = async (l: any) => {
+    setBusy(l.id);
+    try {
+      const { status, data } = await payInApp({ sheetPath: `/listings/${l.id}/boost`, checkoutPath: `/listings/${l.id}/boost` });
+      if (status === "cancelled") return;
+      const s = await api(`/boosts/${data.boost_id}/sync`, { method: "POST" });
+      if (s.status === "paid") { toast.success("Boosted for 7 days ⚡"); load(); }
+      else if (status === "paid") toast.show("Payment received — your boost starts in a moment.");
     } catch (e: any) { toast.error(e.message); }
     finally { setBusy(null); }
   };
@@ -96,11 +110,26 @@ export default function MyListings() {
                   </View>
                 </Pressable>
                 {item.status === "held" && <Text style={styles.heldNote}>Our safety check flagged this for a quick human review. It&apos;ll go live once approved.</Text>}
+                {item.status === "pending_payouts" && (
+                  <Pressable onPress={() => router.push("/(app)/(tabs)/profile")} testID={`setup-payouts-${item.id}`}>
+                    <Text style={styles.heldNote}>Only you can see this. It goes live once you add your bank details in Profile → Get paid.</Text>
+                  </Pressable>
+                )}
+                {item.status === "active" && (
+                  <Pressable onPress={() => boost(item)} disabled={busy === item.id} style={styles.boostBtn} testID={`boost-${item.id}`}>
+                    <Ionicons name="flash" size={16} color={theme.colors.brandSecondary} />
+                    <Text style={styles.boostText}>
+                      {item.boosted_until && new Date(item.boosted_until) > new Date()
+                        ? `Boosted until ${new Date(item.boosted_until).toLocaleDateString("en-CA", { month: "short", day: "numeric" })} · add 7 days for $2.99`
+                        : "Boost to the top for 7 days · $2.99"}
+                    </Text>
+                  </Pressable>
+                )}
                 <View style={styles.actions}>
                   <Pressable onPress={() => router.push({ pathname: "/(app)/create-listing", params: { id: item.id } } as any)} style={styles.actionBtn} testID={`edit-${item.id}`}>
                     <Ionicons name="create-outline" size={18} color={theme.colors.onSurface} /><Text style={styles.actionText}>Edit</Text>
                   </Pressable>
-                  {item.status !== "held" && item.status !== "removed" && (
+                  {item.status !== "held" && item.status !== "removed" && item.status !== "pending_payouts" && (
                     <Pressable onPress={() => togglePause(item)} disabled={busy === item.id} style={styles.actionBtn} testID={`pause-${item.id}`}>
                       <Ionicons name={item.status === "paused" ? "play-outline" : "pause-outline"} size={18} color={theme.colors.onSurface} />
                       <Text style={styles.actionText}>{item.status === "paused" ? "Resume" : "Pause"}</Text>
@@ -129,6 +158,8 @@ const styles = themed(() => ({
   meta: { fontSize: 12, color: theme.colors.onSurfaceSecondary },
   status: { fontSize: 12, fontWeight: "700" },
   heldNote: { fontSize: 12, color: theme.colors.brandSecondary, lineHeight: 17 },
+  boostBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: theme.spacing.md, borderRadius: theme.radius.pill, borderWidth: 1, borderColor: theme.colors.brandSecondary },
+  boostText: { fontSize: 13, fontWeight: "700", color: theme.colors.onSurface, flex: 1 },
   actions: { flexDirection: "row", gap: theme.spacing.sm, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.md },
   actionBtn: { flex: 1, height: 40, borderRadius: theme.radius.pill, backgroundColor: theme.colors.surfaceTertiary, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   actionText: { fontSize: 13, fontWeight: "700", color: theme.colors.onSurface },

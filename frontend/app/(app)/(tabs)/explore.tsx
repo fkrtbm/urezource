@@ -12,6 +12,7 @@ import { toast } from "@/src/toast";
 import { promptForPushAfterAction } from "@/src/push";
 import { api, authStore } from "@/src/api";
 import { fileUrl } from "@/src/uploads";
+import { ProBadge, BoostedTag } from "@/src/pro";
 
 const money = (cents: number, cur = "cad") => cents === 0 ? "Free" : `$${(cents / 100).toFixed(0)} ${cur.toUpperCase()}`;
 
@@ -81,9 +82,6 @@ export default function Explore() {
             <Pressable testID="ai-search-btn" onPress={() => router.push("/(app)/ai-search")} style={styles.iconBtn}>
               <Ionicons name="sparkles" size={20} color={theme.colors.onSurface} />
             </Pressable>
-            <Pressable testID="create-listing-btn" onPress={() => router.push("/(app)/create-listing")} style={[styles.iconBtn, { backgroundColor: theme.colors.brandPrimary }]}>
-              <Ionicons name="add" size={22} color={theme.colors.onBrandPrimary} />
-            </Pressable>
           </View>
         </View>
         {user?.institution_name && (
@@ -125,7 +123,7 @@ export default function Explore() {
           keyExtractor={(x) => x.id}
           numColumns={2}
           columnWrapperStyle={{ gap: theme.spacing.md, paddingHorizontal: theme.spacing.lg }}
-          contentContainerStyle={{ gap: theme.spacing.md, paddingTop: theme.spacing.md, paddingBottom: 120 }}
+          contentContainerStyle={{ gap: theme.spacing.md, paddingTop: theme.spacing.md, paddingBottom: 180 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={theme.colors.brandPrimary} />}
           renderItem={({ item, index }) => (
             <Pressable testID={`listing-card-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={[styles.card, { minHeight: 200 + (index % 3) * 40 }]}>
@@ -138,7 +136,18 @@ export default function Explore() {
               </View>
               <View style={{ padding: theme.spacing.md, gap: 4 }}>
                 <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+                {item.is_boosted || item.provider_pro ? (
+                  <View style={{ flexDirection: "row", gap: 4, flexWrap: "wrap" }}>
+                    {item.is_boosted ? <BoostedTag testID={`boosted-${item.id}`} /> : null}
+                    {item.provider_pro ? <ProBadge compact testID={`pro-${item.id}`} /> : null}
+                  </View>
+                ) : null}
                 <Text style={styles.cardMeta} numberOfLines={1}>{item.provider_name}</Text>
+                {user?.institution_id && item.institution_id && item.institution_id !== user.institution_id ? (
+                  <View style={styles.otherPill} testID={`other-campus-${item.id}`}>
+                    <Text style={styles.otherPillText} numberOfLines={1}>Other campus{item.institution_name ? ` · ${item.institution_name}` : ""}</Text>
+                  </View>
+                ) : null}
                 <Text style={styles.cardPrice}>{money(item.price_cents, item.currency)}</Text>
                 {item.rating_count > 0 && (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -156,6 +165,8 @@ export default function Explore() {
 }
 
 const styles = themed(() => ({
+  otherPill: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: theme.colors.surfaceTertiary, borderWidth: 1, borderColor: theme.colors.border, maxWidth: "100%" },
+  otherPillText: { fontSize: 10, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
   safe: { flex: 1, backgroundColor: theme.colors.surface },
   header: { paddingHorizontal: theme.spacing.lg, paddingBottom: theme.spacing.sm, backgroundColor: theme.colors.surface, gap: theme.spacing.sm },
   iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: theme.colors.surfaceSecondary, alignItems: "center", justifyContent: "center", position: "relative" },

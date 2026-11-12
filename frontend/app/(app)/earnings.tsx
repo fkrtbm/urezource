@@ -16,6 +16,7 @@ const STATUS: Record<string, { label: string; color: () => string }> = {
   releasing: { label: "Releasing", color: () => theme.colors.brandPrimary },
   disputed: { label: "On hold — dispute", color: () => theme.colors.warning },
   paid_out: { label: "Paid out", color: () => theme.colors.success },
+  awaiting_bank: { label: "Waiting for your bank details", color: () => theme.colors.warning },
   refunded: { label: "Refunded", color: () => theme.colors.muted },
 };
 
@@ -74,10 +75,16 @@ export default function Earnings() {
             <Tile icon="heart" label="Tips" value={data.tips_cents || 0} hint="100% yours" testID="earnings-tips" accent={theme.colors.error} />
           </View>
 
-          {!data.stripe_connected && data.stripe_configured && (
+          {data.waiting_bank_cents > 0 && (
+            <Pressable style={styles.notice} onPress={() => router.push("/(app)/(tabs)/profile")} testID="earnings-waiting-bank">
+              <Ionicons name="time" size={18} color={theme.colors.warning} />
+              <Text style={styles.noticeText}>{money(data.waiting_bank_cents)} is waiting for your bank details. Add them in Profile → Get paid.</Text>
+            </Pressable>
+          )}
+          {!data.stripe_connected && data.stripe_configured && !data.waiting_bank_cents && (
             <Pressable style={styles.notice} onPress={() => router.push("/(app)/(tabs)/profile")} testID="earnings-connect">
               <Ionicons name="card" size={18} color={theme.colors.warning} />
-              <Text style={styles.noticeText}>Set up payouts in your profile to receive your earnings.</Text>
+              <Text style={styles.noticeText}>Add your bank details in Profile → Get paid to receive your earnings.</Text>
             </Pressable>
           )}
 

@@ -1,0 +1,53 @@
+{
+  "summary": "Iteration 16 (v3 fees, payouts that wait for bank details, Stripe v2 'dashboard none' recipient onboarding, business website link, verified sign-up). Backend: new tests/test_iteration16_payouts_verify_signup.py has 21 tests and all pass. Regression for iterations 12/12b/13/14/15: 16 tests failed only because they expected the old 15/12/10 rates. I updated those expectations to the v3 rates (legacy bookings with no cut_bps still expect v2). Full run: 120/120 passed (-n0). Frontend (390x844): the sign-up and verify flow works end to end. A gmail address is rejected with the school-email message. The verify screen pre-fills email and phone, shows SMS as disabled 'Text (soon)', sends the code and shows a 60s resend countdown. A wrong code shows an error. The right code goes to the institution screen. An unverified user who opens /explore is redirected to /verify. Also checked: get-paid card ('Not set up', '$31.27 is waiting…', 'Add bank details'); tapping it creates a real v2 account with stripe_dashboard_none and opens a connect.stripe.com setup popup. Also checked: the earnings waiting notice, which goes to the profile when tapped. The fees screen shows 20/17.5/15% and the $31.27 example, and the create-listing earnings preview for $40 says '$31.27 after the 20% fee'. On a public profile, the 'Business website maya.dev' button opens a confirm dialog before leaving. Edit-profile rejects http:// and saves https://. No deprecated Expo packages found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/signup (phone)", "issue": "The phone number is saved on the user at sign-up before it is verified, and assert_phone_free counts unverified accounts. Anyone can sign up with someone else's number and block the real owner with a 409 'already used'. Only verified phones (contact_verified) should reserve a number; or store the phone as pending until /verify/check."},
+      {"endpoint": "pay_waiting / Stripe webhook", "issue": "pay_waiting() only runs from GET /api/stripe/connect/status, i.e. when the seller opens Profile. The account.updated webhook only sets v1 flags (charges/payouts_enabled). It never sets stripe_transfers_active or calls pay_waiting, and v2 accounts send v2 thin events anyway. If Stripe finishes verifying later and the seller never reopens the app, the waiting money is never sent, even though the plan says it is sent automatically."},
+      {"endpoint": "_apply_tip on awaiting_bank booking", "issue": "A tip on a booking in awaiting_bank only adds to tip_cents, not payout_cents. waiting_bank_cents (earnings) and waiting_cents (connect status) therefore show too little until it is paid out. The release itself recomputes the share, so the amount sent is right."},
+      {"endpoint": "POST /api/auth/verify/start", "issue": "The only limit is 5 sends per hour per user. Sign-up allows 30/min/IP, so new accounts could be used to send code emails to any school address. Consider an IP or recipient-address limit. school_email is also not unique across accounts (only phone is)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Verify screen re-entry", "issue": "After a code is sent, leaving and reopening /verify (or logging in again) always shows the form step. Its status call already returns code_sent=true but this is ignored. Pressing 'Send code' then gets 429 'Please wait a minute', and the code already in the inbox can't be entered. After 60s a resend makes that emailed code invalid. Fix: if status.code_sent, go straight to the code step with wait=status.resend_in.", "testID": "verify-send", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Login of an unverified user", "issue": "login.tsx sends users without an institution to /(auth)/institution before the verify gate, so they pick a school before verifying. It would be better to route to /(auth)/verify first when user.needs_verification.", "affected_testIDs": ["login-submit-btn"]}
+    ],
+    "design_issues": [
+      {"screen": "(app)/_layout gate", "issues": ["App screens show briefly before /auth/me finishes and redirects to verify. It also calls /auth/me on every segment change, an extra request per navigation. Use the cached user to gate right away."]},
+      {"screen": "Profile → Get paid", "issues": ["The text 'Add your name, birth date, address… (about 2 minutes)' still shows when the state is ready or checking."]},
+      {"screen": "Public profile → Business website", "issues": ["On native the confirm uses the 'destructive' (red) style for 'Open', which is wrong for a harmless action (src/safety.tsx confirmAction)."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration16_payouts_verify_signup.py", "/app/test_reports/pytest/iteration16.xml"],
+  "action_items": [
+    "verify.tsx: resume the code step when /auth/verify/status returns code_sent=true (use resend_in for the countdown)",
+    "Only reserve a phone number once it is verified (signup + assert_phone_free), so unverified accounts can't block a number",
+    "Send waiting payouts automatically: handle v2 account events (or run a periodic check in release_loop for users with stripe_dashboard_none and awaiting_bank bookings) that sets stripe_transfers_active and calls pay_waiting",
+    "_apply_tip: when payout_status is awaiting_bank, also add the tip to payout_cents",
+    "login.tsx: if user.needs_verification, go to /(auth)/verify before the institution screen",
+    "Minor: hide the get-paid setup text when ready; use a non-destructive style for the website confirm; avoid the flash before the verify redirect in (app)/_layout"
+  ],
+  "critical_code_review_comments": [
+    "fees.booking_breakdown applies the locked booking rate (booking_bps) to the amount kept after a partial refund, not the tier of the kept amount. This matches the 'locked per booking' rule and is consistent.",
+    "release_funds treats awaiting_bank as a final state of the claim. pay_waiting moves it back to held and then calls release_funds, so it is idempotent, and on Stripe errors it falls back to held plus release_error, which release_due retries.",
+    "The Card component in src/ui.tsx did not pass testID through, so the get-paid-card testID never reached the page. Fixed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration16_payouts_verify_signup.py (new)",
+    "/app/backend/tests/test_iteration12_revenue_profiles.py (v3 tier expectations)",
+    "/app/backend/tests/test_iteration12b_refund_tz_fixes.py (legacy v2 vs locked v3 expectations)",
+    "/app/backend/tests/test_iteration13_promos_discounts.py (v3 cut: first-booking $5 uncapped on $25, $10 cap 200, revenue 900-600, unit platform_net)",
+    "/app/frontend/src/ui.tsx (Card passes testID through)"
+  ],
+  "success_rate": {"backend": "100% (120/120 incl. 21 new)", "frontend": "~92% (all requested flows work; one medium UX issue on verify re-entry)"},
+  "seed_data_creation": "Temporary TEST_it16 users, bookings and signup_codes, plus one awaiting_bank booking for maya, all deleted afterwards. Real Stripe TEST v2 recipient accounts were created for the deleted test users (onboarding links only). Liam's Stripe fields are restored after the in-process test.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: EXPO_PUBLIC_BACKEND_URL=$(grep EXPO_PUBLIC_BACKEND_URL /app/frontend/.env|cut -d= -f2) pytest tests/test_iteration1[2-6]*.py -n0. The sign-up name must be letters only, first and last (e.g. 'Testy Sixteen'). To pass verification in the UI: after verify-send, set db.signup_codes.code_hash=sha256('123456') from bash (pymongo is not available inside the browser_automation script), then type into verify-code-input. On re-entry, mock /api/auth/verify/start with page.route to avoid the 429. Maya has a legacy stripe_account_id with no stripe_dashboard_none, so don't tap her 'Add bank details' or her account gets replaced.",
+  "rca_of_issue": ""
+}

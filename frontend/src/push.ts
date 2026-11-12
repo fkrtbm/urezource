@@ -37,10 +37,15 @@ function confirm(title: string, message: string, okLabel: string): Promise<boole
   });
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let asking = false; // one prompt at a time, never stacked
+
 /** Contextual ask — call right after the student books or sends a message. */
 export async function promptForPushAfterAction(reason: "booking" | "message"): Promise<void> {
+  if (Platform.OS === "web" || asking) return;
+  asking = true;
   try {
-    if (Platform.OS === "web") return;
+    await sleep(900); // let the screen change finish before asking
     const perm = await Notifications.getPermissionsAsync();
     if (perm.status === "granted") { await sendTokenToBackend(); return; }
 
@@ -60,6 +65,7 @@ export async function promptForPushAfterAction(reason: "booking" | "message"): P
 
     const yes = await confirm("Stay in the loop?", why, "Turn on alerts");
     if (!yes) return;
+    await sleep(400); // our dialog closes fully before the system one opens
     const req = await Notifications.requestPermissionsAsync();
     if (req.status === "granted") await sendTokenToBackend();
     else if (!req.canAskAgain) {
@@ -68,5 +74,7 @@ export async function promptForPushAfterAction(reason: "booking" | "message"): P
     }
   } catch (e) {
     console.log("Push prompt skipped:", (e as any)?.message || e);
+  } finally {
+    asking = false;
   }
 }

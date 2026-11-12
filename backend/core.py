@@ -108,7 +108,7 @@ def public_user(u: dict) -> dict:
     }
 
 
-async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> dict:
+async def get_current_user(request: Request, creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> dict:
     err = HTTPException(status_code=401, detail="Invalid or expired token")
     if not creds:
         raise err
@@ -126,15 +126,19 @@ async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depen
         raise HTTPException(status_code=403, detail="Your account is suspended. Contact support@urezource.ca.")
     if int(payload.get("ver", 0)) != int(user.get("token_version", 0)):
         raise err  # revoked by a password change / reset / account deletion
+    # Verified sign-up gate (server-side): unverified accounts can read and finish verification, but not write.
+    if (request.method not in ("GET", "HEAD", "OPTIONS") and user.get("role") != "admin" and not user.get("contact_verified")
+            and not request.url.path.startswith(("/api/auth/", "/api/push/", "/api/uploads"))):
+        raise HTTPException(status_code=403, detail="Please verify your school email and phone first.")
     return user
 
 
-async def get_optional_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> Optional[dict]:
+async def get_optional_user(request: Request, creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> Optional[dict]:
     """Like get_current_user but returns None for anonymous/invalid tokens (public endpoints that personalize)."""
     if not creds:
         return None
     try:
-        return await get_current_user(creds)
+        return await get_current_user(request, creds)
     except HTTPException:
         return None
 
@@ -149,7 +153,7 @@ _rate_buckets: dict[str, list[float]] = defaultdict(list)
 
 
 def client_key(request: Request, scope: str = "") -> str:
-    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[-1].strip()  # last hop = added by our ingress, not client-controlled
     return f"{request.url.path}:{scope}:{ip}"
 
 

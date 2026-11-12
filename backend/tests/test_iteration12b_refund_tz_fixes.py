@@ -69,7 +69,8 @@ def cleanup():
 class TestBookingBreakdown:
     def test_no_refund_matches_breakdown(self):
         b = {"amount_cents": 10000, "tip_cents": 500}
-        assert fees.booking_breakdown(b) == fees.breakdown(10000, 500)
+        assert fees.booking_breakdown(b) == fees.breakdown(10000, 500, bps=1200)  # legacy (no cut_bps) -> v2 rate
+        assert fees.booking_breakdown({**b, "cut_bps": 1750}) == fees.breakdown(10000, 500)  # v3 locked rate
 
     def test_partial_refund_recalculates_cut_on_kept(self):
         bd = fees.booking_breakdown({"amount_cents": 10000, "tip_cents": 0, "refunded_cents": 4000})
@@ -111,7 +112,7 @@ class TestRefundAccumulation:
         r1, s1, r2, s2, r3, s3 = run(go)
         assert (r1, s1) == (1000, (1000, "partially_refunded"))
         assert r2 == 1500 and s2[:2] == (2500, "partially_refunded")
-        assert s2[2] == fees.breakdown(5000, 0, 2500)["net_cents"]
+        assert s2[2] == fees.breakdown(5000, 0, 2500, bps=1500)["net_cents"]  # legacy booking keeps v2 15%
         assert (r3, s3) == (2500, (5000, "refunded"))
 
 

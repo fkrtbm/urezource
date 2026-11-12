@@ -49,7 +49,10 @@ def _new_user_doc(*, email: str, display_name: str, role_mode: str = "rezourcer"
 
 
 def _auth_response(user: dict) -> dict:
-    return {"access_token": make_token(user), "user": strip_id(dict(user))}
+    from routes.verify_signup import needs_verification
+    u = strip_id(dict(user))
+    u["needs_verification"] = needs_verification(user)
+    return {"access_token": make_token(user), "user": u}
 
 
 def _assert_active(user: Optional[dict]):
@@ -63,8 +66,15 @@ async def signup(body: SignupIn):
     email = body.email.lower().strip()
     if await db.users.find_one({"email": email}):
         raise HTTPException(409, "Email already registered")
+    from routes.verify_signup import normalize_phone, assert_phone_free, school_domain_status
+    school_domain_status(email)  # rejects personal mail (gmail, outlook…); unknown school domains await admin review
+    extra = {}
+    if body.phone:
+        extra["pending_phone"] = normalize_phone(body.phone)  # saved as `phone` only once confirmed (no squatting)
+        await assert_phone_free(extra["pending_phone"], None)
     doc = _new_user_doc(email=email, display_name=body.display_name.strip(), role_mode=body.role_mode,
-                        hashed_password=pw.hash(body.password), auth_providers=["password"])
+                        hashed_password=pw.hash(body.password), auth_providers=["password"], school_email=email,
+                        contact_verified=False, **extra)
     await db.users.insert_one(doc)
     return _auth_response(doc)
 
@@ -87,7 +97,8 @@ async def login(body: LoginIn, request: Request):
 
 @router.get("/me")
 async def me(user: dict = Depends(get_current_user)):
-    return strip_id(dict(user))
+    from routes.verify_signup import needs_verification
+    return {**strip_id(dict(user)), "needs_verification": needs_verification(user)}
 
 
 @router.patch("/me")

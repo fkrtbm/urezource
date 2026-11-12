@@ -1,6 +1,8 @@
 """Admin dashboard: stats, reports, users, unmatched AI demand, moderation queue."""
 from __future__ import annotations
 
+import fees
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -113,7 +115,7 @@ async def resolve_dispute(dispute_id: str, body: DisputeResolveIn, admin: dict =
         if cents <= 0 or cents >= _total(b):
             raise HTTPException(400, "Partial refund must be more than $0 and less than the total")
         refunded = await refund_funds(b, cents, admin["id"])
-        if b.get("fee_model") != "v2":  # v2 share already accounts for refunds via fees.booking_breakdown
+        if not fees.is_split(b):  # v2/v4 share already accounts for refunds via fees.booking_breakdown
             override = max(0, _provider_share(b) - refunded)
             await db.bookings.update_one({"id": b["id"]}, {"$set": {"payout_override_cents": override}})
         await release_funds(await db.bookings.find_one({"id": b["id"]}, {"_id": 0}), admin["id"])

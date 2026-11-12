@@ -1,6 +1,8 @@
 """Listings, favorites, reviews, share links."""
 from __future__ import annotations
 
+import fees
+
 from html import escape
 
 from typing import Optional
@@ -43,8 +45,42 @@ async def list_listings(q: str = "", category_slug: str = "", listing_type: str 
     if q.strip():
         rx = safe_regex(q)
         query["$or"] = [{"title": {"$regex": rx, "$options": "i"}}, {"description": {"$regex": rx, "$options": "i"}}]
-    # Verified students first, then newest
-    return await db.listings.find(query, {"_id": 0}).sort([("provider_verified", -1), ("created_at", -1)]).limit(min(limit, 100)).to_list(100)
+    # Boosted first, then Pro sellers, then verified students, then newest
+    rows = await db.listings.find(query, {"_id": 0}).sort("created_at", -1).limit(300).to_list(300)
+    seen = {r["id"] for r in rows}  # boosted listings always make the cut, however old
+    rows += [r for r in await db.listings.find({**query, "boosted_until": {"$gt": now()}}, {"_id": 0}).limit(100).to_list(100) if r["id"] not in seen]
+    rows.sort(key=lambda r: r["created_at"], reverse=True)
+    return rank_feed(rows)[:min(limit, 100)]
+
+
+def rank_feed(rows: list[dict]) -> list[dict]:
+    from routes.billing import boost_active
+    for r in rows:
+        r["is_boosted"] = boost_active(r)
+    return sorted(rows, key=lambda r: (r["is_boosted"], bool(r.get("provider_pro")), bool(r.get("provider_verified"))), reverse=True)  # stable: newest within groups
+
+
+MAX_SETUP_DRAFTS = 3  # listings a seller can prepare before payout setup is finished (hidden until then)
+
+
+async def sync_listing_visibility(provider_id: str, ready: bool) -> None:
+    """Paid listings are only public while the seller can receive payouts."""
+    if ready:
+        rows = await db.listings.find({"provider_id": provider_id, "status": "pending_payouts"}, {"_id": 0}).to_list(200)
+        if rows:
+            await db.listings.update_many({"provider_id": provider_id, "status": "pending_payouts"}, {"$set": {"status": "active", "published_at": now()}})
+            from routes.market import schedule_saved_search_alerts
+            for r in rows:
+                schedule_saved_search_alerts({**r, "status": "active"})
+    else:
+        await db.listings.update_many({"provider_id": provider_id, "status": "active", "price_cents": {"$gt": 0}},
+                                      {"$set": {"status": "pending_payouts"}})
+
+
+def _needs_payout_setup(user: dict, price_cents: int) -> bool:
+    from core import STRIPE_CONFIGURED
+    from routes.bookings import _payout_ready
+    return STRIPE_CONFIGURED and int(price_cents or 0) > 0 and not _payout_ready(user)
 
 
 @router.get("/my/listings")
@@ -53,9 +89,9 @@ async def my_listings(user: dict = Depends(get_current_user)):
 
 
 @router.get("/listings/{listing_id}")
-async def get_listing(listing_id: str):
+async def get_listing(listing_id: str, viewer: Optional[dict] = Depends(get_optional_user)):
     doc = await db.listings.find_one({"id": listing_id, "status": {"$ne": "deleted"}}, {"_id": 0})
-    if not doc:
+    if not doc or (doc.get("status") == "pending_payouts" and (not viewer or (viewer["id"] != doc["provider_id"] and viewer.get("role") != "admin"))):
         raise HTTPException(404, "Listing not found")
     p = await db.users.find_one({"id": doc["provider_id"]}, {"_id": 0, "reply_minutes": 1, "reply_count": 1})
     doc["provider_reply_minutes"] = p.get("reply_minutes") if p and (p.get("reply_count") or 0) >= 3 else None
@@ -101,10 +137,16 @@ async def create_listing(body: ListingIn, user: dict = Depends(get_current_user)
         "institution_id": user.get("institution_id"), "institution_name": user.get("institution_name"),
         **body.model_dump(),
         "status": "active", "rating_avg": 0.0, "rating_count": 0, "created_at": now(),
+        "provider_pro": fees.is_pro(user), "is_boosted": False, "boosted_until": None,
     }
     doc.update(await moderate_listing(f"{body.title}\n{body.description}", doc["id"], "listing", user["id"]))
     if listing_asks_offapp(f"{body.title}\n{body.description}"):
         doc.update({"status": "held", "held_reason": "off_platform_payment", "offapp_flag": True})
+    if doc["status"] == "active" and _needs_payout_setup(user, body.price_cents):
+        drafts = await db.listings.count_documents({"provider_id": user["id"], "status": "pending_payouts"})
+        if drafts >= MAX_SETUP_DRAFTS:
+            raise HTTPException(403, f"Finish your payout setup (Profile → Get paid) to publish. You can prepare up to {MAX_SETUP_DRAFTS} listings before then.")
+        doc["status"] = "pending_payouts"  # saved, hidden from everyone until the seller can get paid
     await db.listings.insert_one(doc)
     from routes.market import schedule_saved_search_alerts
     schedule_saved_search_alerts(doc)
@@ -116,8 +158,10 @@ async def update_listing(listing_id: str, body: ListingUpdateIn, user: dict = De
     listing = await _owned_listing(listing_id, user)
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     await guard_text(user["id"], "listing", updates.get("title"), updates.get("description"))
-    if "status" in updates and listing.get("status") == "held":
-        updates.pop("status")  # held listings are released only by admins
+    if "status" in updates and listing.get("status") in ("held", "pending_payouts"):
+        updates.pop("status")  # held listings are released only by admins; setup drafts go live when payouts are ready
+    if updates.get("status") == "active" and _needs_payout_setup(user, updates.get("price_cents", listing.get("price_cents", 0))):
+        updates["status"] = "pending_payouts"
     if "title" in updates or "description" in updates:
         text = f"{updates.get('title', listing['title'])}\n{updates.get('description', listing['description'])}"
         updates.update(await moderate_listing(text, listing_id, "listing", user["id"]))

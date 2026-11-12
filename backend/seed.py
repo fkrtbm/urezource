@@ -1,6 +1,8 @@
 """Startup: indexes + idempotent demo seed."""
 from __future__ import annotations
 
+import os
+
 from core import db, pw, now, make_id
 from institutions_seed import CANADIAN_INSTITUTIONS, CATEGORIES
 
@@ -73,6 +75,24 @@ async def ensure_indexes() -> None:
     async for d in db.disputes.find({"photos.0": {"$exists": True}}, {"_id": 0, "photos": 1, "customer_id": 1, "provider_id": 1}):
         await make_files_private(d["photos"], [d["customer_id"], d["provider_id"]])
     await db.uploads.update_many({"purpose": {"$in": ["dispute", "chat"]}}, {"$set": {"private": True}})
+    await db.signup_codes.create_index("user_id", unique=True)
+    await db.users.create_index("phone", unique=True, partialFilterExpression={"phone": {"$type": "string"}})
+    # Legacy: unverified accounts must not hold a phone number (moved to pending_phone)
+    async for u in db.users.find({"phone": {"$type": "string"}, "contact_verified": {"$ne": True}}, {"id": 1, "phone": 1}):
+        await db.users.update_one({"id": u["id"]}, {"$unset": {"phone": ""}, "$set": {"pending_phone": u["phone"]}})
+    # Beta hygiene: hide automated-test fixtures from public feeds (never deletes; set KEEP_TEST_FIXTURES=1 to skip)
+    import os
+    if os.environ.get("KEEP_TEST_FIXTURES") != "1":
+        test_re = {"$regex": r"^\s*TEST[_ ]", "$options": "i"}
+        await db.listings.update_many({"title": test_re, "status": {"$ne": "removed"}}, {"$set": {"status": "removed", "hidden_reason": "test_fixture"}})
+        await db.guides.update_many({"title": test_re, "status": {"$ne": "removed"}}, {"$set": {"status": "removed", "hidden_reason": "test_fixture"}})
+    # Ratings shown must match the reviews people can actually read
+    async for l in db.listings.find({}, {"id": 1, "rating_avg": 1, "rating_count": 1}):
+        revs = await db.reviews.find({"listing_id": l["id"], "status": "published"}, {"rating": 1}).to_list(5000)
+        cnt = len(revs)
+        avg = round(sum(int(r.get("rating", 0)) for r in revs) / cnt, 2) if cnt else 0.0
+        if cnt != l.get("rating_count") or abs(avg - float(l.get("rating_avg") or 0)) > 0.001:
+            await db.listings.update_one({"id": l["id"]}, {"$set": {"rating_avg": avg, "rating_count": cnt}})
 
 
 async def seed() -> None:
@@ -84,57 +104,9 @@ async def seed() -> None:
         await db.categories.insert_many([
             {"id": make_id(), "name": n, "slug": s, "kind": k, "icon": ic, "enabled": True} for (n, s, k, ic) in CATEGORIES
         ])
-    if await db.users.count_documents({}) == 0:
-        await _seed_demo_data()
-
-
-async def _seed_demo_data() -> None:
-    uoft = await db.institutions.find_one({"name": "University of Toronto"})
-    mcgill = await db.institutions.find_one({"name": "McGill University"})
-    demo_users = [
-        ("admin@urezource.ca", "Admin1234!", "uRezource Admin", "admin", "rezourceful", uoft),
-        ("maya@urezource.ca", "Demo1234!", "Maya Chen", "user", "rezourcing", uoft),
-        ("liam@urezource.ca", "Demo1234!", "Liam Patel", "user", "rezourceful", mcgill),
-        ("sara@urezource.ca", "Demo1234!", "Sara Okonkwo", "user", "rezourcer", uoft),
-    ]
-    inserted = {}
-    for email, password, name, role, mode, inst in demo_users:
-        doc = {
-            "id": make_id(), "email": email, "hashed_password": pw.hash(password),
-            "display_name": name, "role": role, "role_mode": mode,
-            "institution_id": inst["id"] if inst else None, "institution_name": inst["name"] if inst else None,
-            "bio": f"Hi, I'm {name.split()[0]}!", "avatar_url": None, "theme": "system",
-            "created_at": now(), "verified_school": True, "auth_providers": ["password"],
-            "notify_bookings": True, "notify_messages": True, "notify_marketing": False,
-        }
-        await db.users.insert_one(doc)
-        inserted[email] = doc
-    maya, liam = inserted["maya@urezource.ca"], inserted["liam@urezource.ca"]
-
-    demo_listings = [
-        (maya, "MCAT Tutoring — 99th percentile", "One-on-one MCAT prep. Focused on CARS and Bio.", "tutoring", "service", 4500, "St. George Campus", "Weekdays 6-9pm"),
-        (maya, "Grad Photos on campus", "Editorial-style grad portraits at U of T. 2hr session + 30 edits.", "grad-photos", "service", 12000, "St. George Campus", "Weekends"),
-        (liam, "Move-in help near McGill", "Two person crew, 3 hours, dolly included.", "moving", "service", 8000, "Milton-Parc", "Aug 15 - Sep 5"),
-        (liam, "IKEA Malm dresser (rent)", "3-drawer, white. Rent by the semester.", "storage", "rental", 3000, "McGill Ghetto", "Sep-Dec"),
-        (maya, "Organic Chem Notes — Full Course", "Hand-crafted notes. 82 pages. Free.", "notes", "guide", 0, None, None),
-    ]
-    for user, title, desc, cat, ltype, price, loc, avail in demo_listings:
-        await db.listings.insert_one({
-            "id": make_id(), "provider_id": user["id"], "provider_name": user["display_name"],
-            "institution_id": user["institution_id"], "institution_name": user["institution_name"],
-            "title": title, "description": desc, "category_slug": cat, "listing_type": ltype,
-            "price_cents": price, "currency": "cad", "photos": [], "location": loc, "availability": avail,
-            "cancellation_policy": "flexible", "status": "active", "rating_avg": 4.8, "rating_count": 12, "created_at": now(),
-        })
-    demo_guides = [
-        (liam, "How to survive frosh week", "Hydrate, meet 3 people/day, skip the boat cruise.", ["frosh", "life"]),
-        (maya, "Landing your first co-op", "Tailor resume to 1 role. Cold DMs work. Own the story.", ["career", "coop"]),
-    ]
-    for user, title, body, tags in demo_guides:
-        await db.guides.insert_one({
-            "id": make_id(), "author_id": user["id"], "author_name": user["display_name"], "author_avatar_url": None,
-            "co_authors": [], "title": title, "body": body, "tags": tags, "cover_url": None,
-            "category_slug": "guides", "status": "published",
-            "institution_id": user["institution_id"], "institution_name": user["institution_name"],
-            "created_at": now(), "views": 100, "bookmarks": 12,
-        })
+    if await db.users.count_documents({"role": "admin"}) == 0 and os.environ.get("ADMIN_EMAIL") and os.environ.get("ADMIN_PASSWORD"):
+        # Production: no demo data. The first admin comes from env (never a password in source).
+        from core import pw
+        await db.users.insert_one({"id": make_id(), "email": os.environ["ADMIN_EMAIL"].lower(), "hashed_password": pw.hash(os.environ["ADMIN_PASSWORD"]),
+                                   "display_name": "uRezource Admin", "role": "admin", "role_mode": "rezourceful", "contact_verified": True,
+                                   "created_at": now(), "auth_providers": ["password"], "theme": "system"})

@@ -22,8 +22,8 @@ BASE_URL = os.environ.get("EXPO_PUBLIC_BACKEND_URL").rstrip("/")
 API = f"{BASE_URL}/api"
 ADMIN = {"email": "admin@urezource.ca", "password": "Admin1234!"}
 SARA = {"email": "sara@urezource.ca", "password": "Demo1234!"}
-CALC = "270b2ac1-f527-46d6-8202-b10da829d9bf"   # $25 by maya (cut 15% = 375)
-MCAT = "f3862934-f9dd-4894-bb1f-65195a6e1d8c"   # $45 by maya (cut 675)
+CALC = "270b2ac1-f527-46d6-8202-b10da829d9bf"   # $25 by maya (v3 cut 20% = 500)
+MCAT = "f3862934-f9dd-4894-bb1f-65195a6e1d8c"   # $45 by maya (v3 cut 900)
 SUF = uuid.uuid4().hex[:6].upper()
 CREATED = {"promos": [], "bookings": [], "users": []}
 
@@ -142,7 +142,7 @@ class TestDiscountQuote:
     def test_first_booking_capped_25(self, tok):
         b = _book(tok["new"], CALC)
         q = requests.get(f"{API}/bookings/{b['id']}/discount", headers=H(tok["new"]), timeout=30).json()
-        assert q == {"discount_cents": 375, "source": "first_booking", "label": "First booking discount", "code": None, "capped": True, "first_booking": True}
+        assert q == {"discount_cents": 500, "source": "first_booking", "label": "First booking discount", "code": None, "capped": False, "first_booking": True}  # v3: $25 cut=500 >= $5
 
     def test_first_booking_45_and_promos(self, tok):
         b = _book(tok["new"], MCAT)
@@ -180,7 +180,7 @@ class TestDiscountQuote:
             await db.bookings.update_one({"id": b["id"]}, {"$set": {"amount_cents": 1000}})
         in_proc(go)
         q = requests.get(f"{API}/bookings/{b['id']}/discount", headers=H(tok["new"]), timeout=30).json()
-        assert q["discount_cents"] == 150 and q["capped"] is True and fees.platform_cut(1000) == 150
+        assert q["discount_cents"] == 200 and q["capped"] is True and fees.platform_cut(1000) == 200  # v3 20%
 
     def test_checkout_http_payout_guard(self, tok):
         b = _book(tok["new"], CALC, 3)
@@ -233,7 +233,7 @@ class TestCheckoutAndPaid:
         # revenue
         rev1 = requests.get(f"{API}/admin/revenue", headers=H(tok["admin"]), timeout=30).json()
         assert rev1["discounts_cents"] - rev0["discounts_cents"] == 600
-        assert rev1["all_time"] - rev0["all_time"] == 675 - 600
+        assert rev1["all_time"] - rev0["all_time"] == 900 - 600  # v3 20% of $45
         assert rev1["net_cents"] - rev0["net_cents"] == bd["platform_net_cents"]
         # CSV
         r = requests.get(f"{API}/admin/revenue.csv", headers=H(tok["admin"]), timeout=30)
@@ -256,7 +256,7 @@ class TestFeesUnit:
         a, d = fees.breakdown(2500, 0), fees.breakdown(2500, 0, None, 375)
         assert a["net_cents"] == d["net_cents"] and d["discount_cents"] == 375
         assert d["processing_cents"] == fees.processing_fee(2125)
-        assert d["platform_net_cents"] == 375 - 375 - d["platform_processing_cents"]
+        assert d["platform_net_cents"] == 500 - 375 - d["platform_processing_cents"]  # v3 cut 500
 
     def test_full_refund_zero_discount(self):
         bd = fees.booking_breakdown({"amount_cents": 2500, "discount_cents": 375, "refunded_cents": 2125})

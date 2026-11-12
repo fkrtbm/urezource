@@ -1,4 +1,4 @@
-import { View, Text, Pressable, ScrollView, ActivityIndicator, TextInput } from "react-native";
+import { View, Text, Pressable, ScrollView, ActivityIndicator, TextInput, Alert, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
@@ -11,6 +11,16 @@ import { Chip, Card, Button } from "@/src/ui";
 import { api, authStore } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
+import { ProCard } from "@/src/pro";
+
+const PERSONAL_DOMAIN = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|aol|proton|protonmail|msn)\./i;
+
+/** The placeholder follows the student's own school (from their sign-up email), never a hardcoded one. */
+function schoolDomain(user: any): string {
+  const d = String(user?.school_email || user?.email || "").split("@")[1] || "";
+  return d && !PERSONAL_DOMAIN.test(d) ? d : "yourschool.ca";
+}
+
 
 export default function Profile() {
   const router = useRouter();
@@ -44,6 +54,12 @@ export default function Profile() {
   const changeRole = async (mode: string) => {
     const u = await api("/auth/me", { method: "PATCH", body: JSON.stringify({ role_mode: mode }) });
     setUser(u); await authStore.saveUser(u);
+    // Sellers set up payouts up front, so their listings can go live and buyers can pay right away.
+    if (mode !== "rezourcer" && stripeStatus?.configured !== false && stripeStatus?.state !== "ready") {
+      const msg = "Add your bank details once (about 2 minutes) so your listings can go live and you get paid automatically.";
+      if (Platform.OS === "web") { if (confirm(`Set up payouts now?\n\n${msg}`)) connectStripe(); }
+      else Alert.alert("Set up payouts now?", msg, [{ text: "Later", style: "cancel" }, { text: "Set up", onPress: connectStripe }]);
+    }
   };
 
   const changeAvatar = async () => {
@@ -63,7 +79,7 @@ export default function Profile() {
     try {
       const r = await api("/stripe/connect/onboarding", { method: "POST" });
       await WebBrowser.openBrowserAsync(r.url);
-      setTimeout(async () => { const s = await api("/stripe/connect/status"); setStripeStatus(s); }, 1500);
+      const s = await api("/stripe/connect/status"); setStripeStatus(s);
     } catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   };
@@ -93,7 +109,7 @@ export default function Profile() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]} testID="profile-screen">
-      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg, paddingBottom: 120 }}>
+      <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.lg, paddingBottom: 180 }}>
         <View style={styles.banner}>
           <Pressable onPress={changeAvatar} testID="change-avatar-btn" style={styles.avatarLg}>
             {user.avatar_url ? (
@@ -141,7 +157,7 @@ export default function Profile() {
             </>
           ) : (
             <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
-              <TextInput testID="verify-email-input" style={styles.input} placeholder="your.name@utoronto.ca" placeholderTextColor={theme.colors.muted} value={schoolEmail} onChangeText={setSchoolEmail} autoCapitalize="none" keyboardType="email-address" />
+              <TextInput testID="verify-email-input" style={styles.input} placeholder={`your.name@${schoolDomain(user)}`} placeholderTextColor={theme.colors.muted} value={schoolEmail} onChangeText={setSchoolEmail} autoCapitalize="none" keyboardType="email-address" />
               {codeSent && (
                 <TextInput testID="verify-code-input" style={styles.input} placeholder="6-digit code" placeholderTextColor={theme.colors.muted} value={code} onChangeText={setCode} keyboardType="numeric" maxLength={6} />
               )}
@@ -158,31 +174,31 @@ export default function Profile() {
           )}
         </Card>
 
-        {/* Stripe Connect (payouts) */}
-        <Card>
+        {/* Get paid (uRezource-managed Stripe payout account — no Stripe login for sellers) */}
+        <Card testID="get-paid-card">
           <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.sm }}>
-            <Ionicons name="card" size={20} color={stripeStatus?.onboarded ? theme.colors.brandPrimary : theme.colors.muted} />
-            <Text style={styles.sectionTitle}>Payouts (Stripe)</Text>
+            <Ionicons name="card" size={20} color={stripeStatus?.state === "ready" ? theme.colors.brandPrimary : theme.colors.muted} />
+            <Text style={styles.sectionTitle}>Get paid</Text>
           </View>
-          {stripeStatus?.onboarded ? (
-            <Text style={styles.verifiedText}>✓ Payouts enabled. You&apos;ll receive 80% of each booking after platform fee.</Text>
-          ) : stripeStatus?.configured === false ? (
-            <>
-              <Text style={styles.sectionSub}>Stripe payouts are scaffolded. Add a real Stripe test key in <Text style={{ fontWeight: "700" }}>backend/.env</Text> (STRIPE_API_KEY) to activate.</Text>
-              <Text style={[styles.verifiedText, { color: theme.colors.warning }]}>Demo mode active — payments fall back to instant mock pay.</Text>
-            </>
-          ) : stripeStatus?.connected ? (
-            <>
-              <Text style={styles.sectionSub}>Stripe onboarding in progress. Finish to receive payouts.</Text>
-              <Button title="Continue Stripe setup" onPress={connectStripe} loading={busy} testID="stripe-continue-btn" style={{ marginTop: theme.spacing.md }} />
-            </>
+          {stripeStatus?.configured === false ? (
+            <Text style={[styles.verifiedText, { color: theme.colors.warning }]}>Demo mode — payouts aren&apos;t active yet.</Text>
           ) : (
             <>
-              <Text style={styles.sectionSub}>Set up Stripe to receive real payouts when clients book you.</Text>
-              <Button title="Set up payouts" onPress={connectStripe} loading={busy} testID="stripe-connect-btn" style={{ marginTop: theme.spacing.md }} />
+              <Text style={[styles.verifiedText, { color: stripeStatus?.state === "ready" ? theme.colors.success : stripeStatus?.state === "needs_more" ? theme.colors.warning : theme.colors.onSurfaceSecondary }]} testID="get-paid-status">
+                {{ ready: "✓ Ready to get paid", checking: "Checking your details…", needs_more: "Stripe needs one more thing", not_set_up: "Not set up" }[stripeStatus?.state as string] || "Not set up"}
+              </Text>
+              {stripeStatus?.waiting_cents ? (
+                <Text style={styles.sectionSub} testID="get-paid-waiting">${(stripeStatus.waiting_cents / 100).toFixed(2)} is waiting for your bank details.</Text>
+              ) : null}
+              {stripeStatus?.state !== "ready" ? <Text style={styles.sectionSub}>Add your name, birth date, address and Canadian bank account once (about 2 minutes). No Stripe account to manage — uRezource never sees your full bank details.</Text> : null}
+              {stripeStatus?.state !== "ready" && stripeStatus?.state !== "checking" ? (
+                <Button title={stripeStatus?.state === "needs_more" ? "Finish details" : "Add bank details"} onPress={connectStripe} loading={busy} testID="stripe-connect-btn" style={{ marginTop: theme.spacing.md }} />
+              ) : null}
             </>
           )}
         </Card>
+
+        {user.role_mode !== "rezourcer" ? <ProCard /> : null}
 
         <Card>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

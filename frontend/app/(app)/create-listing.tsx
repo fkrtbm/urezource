@@ -77,6 +77,11 @@ export default function CreateListing() {
         router.replace("/(app)/my-listings" as any);
         return;
       }
+      if (l.status === "pending_payouts") {
+        toast.show("Saved! It goes live as soon as you finish payout setup in Profile → Get paid.");
+        router.replace("/(app)/my-listings" as any);
+        return;
+      }
       toast.success(isEdit ? "Listing updated" : "Listing published");
       router.replace(`/listing/${l.id}`);
     } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
@@ -108,7 +113,7 @@ export default function CreateListing() {
           <TextInput testID="create-title" style={styles.input} placeholder="Title" placeholderTextColor={theme.colors.muted} value={title} onChangeText={setTitle} />
           <TextInput testID="create-desc" style={[styles.input, { minHeight: 100, textAlignVertical: "top" }]} placeholder="Describe your offering" placeholderTextColor={theme.colors.muted} value={description} onChangeText={setDescription} multiline />
           <TextInput testID="create-price" style={styles.input} placeholder="Price CAD (0 for free)" placeholderTextColor={theme.colors.muted} value={priceCad} onChangeText={setPriceCad} keyboardType="numeric" />
-          <EarnPreview cents={Math.round(parseFloat(priceCad || "0") * 100) || 0} />
+          <EarnPreview cents={Math.round(parseFloat(priceCad || "0") * 100) || 0} ltype={ltype} />
           <TextInput testID="create-location" style={styles.input} placeholder="Location (optional)" placeholderTextColor={theme.colors.muted} value={location} onChangeText={setLocation} />
           <TextInput testID="create-avail" style={styles.input} placeholder="Availability notes (optional)" placeholderTextColor={theme.colors.muted} value={avail} onChangeText={setAvail} />
 
