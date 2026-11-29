@@ -1,3 +1,4 @@
+/* eslint-disable import/namespace -- the linter can't read expo-splash-screen's exports; they exist at runtime */
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, useWindowDimensions } from "react-native";
 import * as SplashScreen from "expo-splash-screen";

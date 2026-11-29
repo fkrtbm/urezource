@@ -145,3 +145,11 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 
 ## iOS signing fix (pending Apple setup)
 - Removed `merchantIdentifier` from the @stripe/stripe-react-native plugin (it adds the Apple Pay in-app-payments entitlement, which the current provisioning profile lacks) and removed `ios.usesAppleSignIn` (Apple sign-in was removed). Re-add merchantIdentifier "merchant.com.emergent.studentmarketplace.sy9vox" once the Merchant ID is registered in Apple Developer + Stripe and iOS credentials are regenerated with Apple Pay. Google Pay stays enabled.
+
+## Iteration 22 — Apple Pay on, payment review fixes, clean-up, small student features
+- Apple Pay re-enabled: app.json Stripe plugin has merchantIdentifier merchant.com.emergent.studentmarketplace.sy9vox again (adds the in-app-payments entitlement; iOS signing profile must carry Apple Pay). Needs a new iOS build; real-device only.
+- Payment fixes (routes/bookings.py): re-paying first syncs earlier attempts (no double charge; 409 while a payment is still confirming); cancel/decline also cancels the open in-app PaymentIntent, and a payment that lands on a cancelled booking is auto-refunded; free listings (and reviewer samples) confirm without a card (_no_charge → {free|demo}); card minimum $0.50; tips after payment use the in-app sheet on native (kind tip_sheet, stripe_tip_pi_ids) and are tracked as late_tip_cents (never part of a booking refund; paid-out destination-charge tips are sent on to the bank); webhook events are marked processing/failed/done so a failed event is retried (no hard deletes).
+- Frontend: src/payHosted.ts shared by stripePay.ts / stripePay.native.ts; honest toasts when the hosted page is only opened; booking page: Message button, Book again, formatted rental dates; SlotPicker opens on first day with a free time.
+- Reviewer sample leftovers fixed (accepted step, slots hidden from non-reviewers, tutoring hours match slots).
+- Clean-up: lint errors/unused imports fixed, extra Mongo indexes (best-effort), unused backend imports removed.
+- Known/not done: pytest fixtures still collide under xdist (-n 2) → run suites with -n 0. Store risk: Pro and boosts are digital purchases paid by Stripe, Apple may require In-App Purchase for those on iOS.

@@ -1,13 +1,12 @@
 import * as Linking from "expo-linking";
-import * as WebBrowser from "expo-web-browser";
 import { initStripe, initPaymentSheet, presentPaymentSheet } from "@stripe/stripe-react-native";
 import { api } from "./api";
+import { payHosted, type PayOpts, type PayResult } from "./payHosted";
 
-export type PayResult = "paid" | "cancelled" | "opened";
+export type { PayResult };
 
 let readyKey = "";
-let testMode = true;
-const MERCHANT_ID = "merchant.com.emergent.studentmarketplace.sy9vox";
+const MERCHANT_ID = "merchant.com.emergent.studentmarketplace.sy9vox"; // same as the Stripe plugin in app.json
 
 async function ensureStripe(): Promise<boolean> {
   if (readyKey) return true;
@@ -15,28 +14,23 @@ async function ensureStripe(): Promise<boolean> {
   if (!cfg?.publishable_key) return false;
   await initStripe({ publishableKey: cfg.publishable_key, merchantIdentifier: MERCHANT_ID, urlScheme: Linking.createURL("").split(":")[0] });
   readyKey = cfg.publishable_key;
-  testMode = cfg.publishable_key.startsWith("pk_test");
   return true;
 }
 
-/** Native: Stripe's payment sheet opens inside the app (card; Apple Pay / Google Pay in real builds).
+/** Native: Stripe's payment sheet opens inside the app (card, Apple Pay on iPhone, Google Pay on Android).
  *  Falls back to the secure hosted page if the in-app sheet isn't available. */
-export async function payInApp(opts: { sheetPath: string; checkoutPath: string; body?: any }): Promise<{ status: PayResult; data: any }> {
-  if (!(await ensureStripe())) {
-    const r = await api(opts.checkoutPath, { method: "POST", body: JSON.stringify({ ...(opts.body || {}), mode: "checkout" }) });
-    if (r?.url) await WebBrowser.openBrowserAsync(r.url);
-    return { status: "opened", data: r };
-  }
+export async function payInApp(opts: PayOpts): Promise<{ status: PayResult; data: any }> {
+  if (!(await ensureStripe())) return payHosted(opts);
   const r = await api(opts.sheetPath, { method: "POST", body: JSON.stringify({ ...(opts.body || {}), mode: "sheet" }) });
-  if (r?.demo) return { status: "paid", data: r }; // App Store reviewer sample booking, no card
+  if (r?.demo || r?.free) return { status: "paid", data: r };
+  if (!r?.client_secret) return { status: "opened", data: r }; // payments not switched on: nothing to collect
   const init = await initPaymentSheet({
     merchantDisplayName: "uRezource",
     paymentIntentClientSecret: r.client_secret,
     returnURL: Linking.createURL("stripe-redirect"),
     defaultBillingDetails: { address: { country: "CA" } },
-    // One-tap wallets (real builds only; Apple Pay needs the Merchant ID registered in Apple + Stripe)
     applePay: { merchantCountryCode: "CA" },
-    googlePay: { merchantCountryCode: "CA", currencyCode: "CAD", testEnv: testMode },
+    googlePay: { merchantCountryCode: "CA", currencyCode: "CAD", testEnv: readyKey.startsWith("pk_test") },
   });
   if (init.error) throw new Error(init.error.message);
   const res = await presentPaymentSheet();

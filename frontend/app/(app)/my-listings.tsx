@@ -56,6 +56,7 @@ export default function MyListings() {
       const s = await api(`/boosts/${data.boost_id}/sync`, { method: "POST" });
       if (s.status === "paid") { toast.success("Boosted for 7 days ⚡"); load(); }
       else if (status === "paid") toast.show("Payment received — your boost starts in a moment.");
+      else toast.show("Finish paying on Stripe's secure page. Your boost starts as soon as it's paid.");
     } catch (e: any) { toast.error(e.message); }
     finally { setBusy(null); }
   };

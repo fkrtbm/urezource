@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, TextInput, KeyboardAvoidingView, Platform, Pressable, FlatList } from "react-native";
+import { View, Text, TextInput, KeyboardAvoidingView, Platform, Pressable, FlatList } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";

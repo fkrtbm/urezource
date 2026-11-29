@@ -3,27 +3,28 @@ plus Stripe Connect (onboarding, separate charges & transfers, refunds, webhook)
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
-
-LOCAL_TZ = ZoneInfo("America/Toronto")
+from datetime import datetime, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import stripe
 import fees
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.concurrency import run_in_threadpool
+from pymongo.errors import DuplicateKeyError
 
 from core import (
-    db, logger, now, as_utc, make_id, strip_id, get_current_user, private_file_url, make_files_private,
-    PLATFORM_FEE_BPS, PUBLIC_APP_URL, STRIPE_CONFIGURED, STRIPE_WEBHOOK_SECRET,
+    db, logger, now, as_utc, make_id, strip_id, get_current_user, get_optional_user, private_file_url, make_files_private,
+    PUBLIC_APP_URL, STRIPE_CONFIGURED, STRIPE_WEBHOOK_SECRET,
 )
 from models import BookingIn, PayIn, TipIn, ProgressIn, DisputeIn
 from services import create_notification, send_email, booking_receipt_email
 from trust import is_blocked_between, is_limited, NEW_MAX_BOOKING_CENTS
 
 router = APIRouter(tags=["bookings"])
+LOCAL_TZ = ZoneInfo("America/Toronto")
+MIN_CHARGE_CENTS = 50    # Stripe's minimum card payment in CAD
 
 HOLD_DAYS = 3            # dispute window after the provider marks complete
 AUTO_RELEASE_DAYS = 7    # paid but never completed → release this long after the scheduled time
@@ -122,6 +123,14 @@ async def send_booking_receipt(booking_id: str) -> None:
 
 async def _mark_paid(bid: str, by: Optional[str], extra: Optional[dict] = None) -> dict:
     b = await db.bookings.find_one({"id": bid})
+    if b["status"] in ("cancelled", "declined"):
+        # The payment landed just as the booking was cancelled: record it and send it straight back.
+        b = await _update(bid, {"payment_status": "paid", "paid_at": now(), **(extra or {})}, "paid", by)
+        await refund_funds(b, None, "system")
+        await db.bookings.update_one({"id": bid}, {"$set": {"payout_status": "refunded"}})
+        await _notify(b["customer_id"], "Payment refunded",
+                      f"\"{b['listing_title']}\" was already cancelled, so your payment was fully refunded.", bid)
+        return await db.bookings.find_one({"id": bid}, {"_id": 0})
     sched = _parse_slot(b.get("scheduled_at")) or _parse_slot(f"{b.get('end_date')}T23:59" if b.get("end_date") else None)
     auto = (sched or now()) + timedelta(days=AUTO_RELEASE_DAYS)
     fields = {"payment_status": "paid", "payout_status": "held", "status": "confirmed",
@@ -129,10 +138,12 @@ async def _mark_paid(bid: str, by: Optional[str], extra: Optional[dict] = None) 
     b = await _update(bid, fields, "paid", by)
     from routes.promos import consume_hold
     await consume_hold(b)
+    if b.get("payout_status") != "held":  # reviewer sample or free booking: nothing is held, no payout reminder, no receipt
+        if not b.get("reviewer_demo"):
+            await _notify(b["provider_id"], "Booking confirmed", f"{b['customer_name']} confirmed \"{b['listing_title']}\".", bid)
+        return b
     await _notify(b["provider_id"], "Booking paid — funds held",
                   f"{b['customer_name']} paid for \"{b['listing_title']}\". uRezource holds the money until it's complete.", bid)
-    if b.get("reviewer_demo"):
-        return b  # sample booking: no payout reminder, no receipt
     provider = await db.users.find_one({"id": b["provider_id"]}) or {}
     if STRIPE_CONFIGURED and not _payout_ready(provider) and not provider.get("bank_reminder_sent"):
         await db.users.update_one({"id": provider.get("id")}, {"$set": {"bank_reminder_sent": True}})
@@ -159,13 +170,15 @@ async def pay_waiting(provider_id: str) -> int:
 
 # ---------------------------------------------------------------- money movement
 async def _void_checkout(b: dict) -> None:
-    """Unpaid booking ended: expire its Stripe session and free any held discount use."""
-    sid = b.get("stripe_checkout_session_id")
-    if sid and STRIPE_CONFIGURED:
-        try:
-            await run_in_threadpool(lambda: stripe.checkout.Session.expire(sid))
-        except stripe.error.StripeError:
-            pass
+    """Unpaid booking ended: close its open Stripe attempts (hosted page + in-app sheet) and free any held discount use."""
+    sid, pid = b.get("stripe_checkout_session_id"), b.get("stripe_pending_pi")
+    if STRIPE_CONFIGURED:
+        for close, ref in ((stripe.checkout.Session.expire, sid), (stripe.PaymentIntent.cancel, pid)):
+            if ref:
+                try:
+                    await run_in_threadpool(close, ref)
+                except stripe.error.StripeError:
+                    pass  # already closed, or just paid (then _mark_paid refunds it)
     from routes.promos import release_hold
     await release_hold(b["id"])
 
@@ -211,8 +224,9 @@ async def release_funds(b: dict, by: str = "system", reason: str = "released") -
 
 
 async def refund_funds(b: dict, cents: Optional[int] = None, by: str = "system") -> int:
-    """Refund the customer (full when cents is None). Returns refunded cents."""
-    total = _total(b)
+    """Refund the customer (full when cents is None). Returns refunded cents.
+    Tips added after payment are separate payments that went straight to the seller, so they aren't part of this refund."""
+    total = _total(b) - int(b.get("late_tip_cents", 0) or 0)
     already = int(b.get("refunded_cents", 0) or 0)
     left = max(0, total - already)
     amount = left if cents is None else max(0, min(int(cents), left))
@@ -371,8 +385,9 @@ def _slots_for_day(av: dict, day: datetime) -> list[str]:
 
 
 @router.get("/listings/{listing_id}/slots")
-async def listing_slots(listing_id: str, days: int = 14):
-    listing = await db.listings.find_one({"id": listing_id, "status": {"$in": ["active", "reviewer_demo"]}})  # times only
+async def listing_slots(listing_id: str, days: int = 14, viewer: Optional[dict] = Depends(get_optional_user)):
+    from reviewer import DEMO_STATUS, is_reviewer
+    listing = await db.listings.find_one({"id": listing_id, "status": {"$in": ["active", DEMO_STATUS] if is_reviewer(viewer) else ["active"]}})
     if not listing:
         raise HTTPException(404, "Listing not found")
     av = listing.get("weekly_availability")
@@ -463,7 +478,8 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
         "amount_cents": amount, **fee_fields, "tip_cents": 0, "reviewer_demo": demo, "currency": listing["currency"],
         "status": "accepted" if demo else "pending", "payment_status": "unpaid", "payout_status": "none",
         "notes": body.notes or "", "created_at": now(), **extra, **pkg_extra,
-        "timeline": [{"step": "requested", "at": now(), "by": user["id"]}],
+        "timeline": [{"step": "requested", "at": now(), "by": user["id"]},
+                     *([{"step": "accepted", "at": now(), "by": listing["provider_id"]}] if demo else [])],
     }
     if body.offer_id:
         doc["offer_id"] = body.offer_id
@@ -674,11 +690,26 @@ async def add_tip(booking_id: str, body: TipIn, user: dict = Depends(get_current
     tip = _clean_tip(body.tip_cents)
     if tip == 0:
         raise HTTPException(400, "Choose a tip amount")
+    if b.get("reviewer_demo"):
+        raise HTTPException(409, "Tips are switched off for sample bookings")
     if STRIPE_CONFIGURED:
+        if tip < MIN_CHARGE_CENTS:
+            raise HTTPException(400, "Tips by card start at $0.50")
         dest = {}
         if b.get("destination_charge"):
             provider = await db.users.find_one({"id": b["provider_id"]}) or {}
             dest = {"transfer_data": {"destination": provider.get("stripe_account_id")}}
+        try:
+            if body.mode == "sheet":  # in-app payment sheet (card, Apple Pay, Google Pay)
+                pi = await run_in_threadpool(lambda: stripe.PaymentIntent.create(
+                    amount=tip, currency=b.get("currency", "cad"), automatic_payment_methods={"enabled": True},
+                    description=f"Tip — {b['listing_title']}"[:250], transfer_group=f"BOOKING_{booking_id}",
+                    metadata={"booking_id": booking_id, "kind": "tip_sheet", "tip_cents": str(tip)}, **dest))
+                await db.bookings.update_one({"id": booking_id}, {"$push": {"stripe_tip_pi_ids": pi.id}})
+                return {"client_secret": pi.client_secret, "payment_intent_id": pi.id}
+        except stripe.error.StripeError as e:
+            logger.warning(f"tip payment failed for {booking_id}: {e}")
+            raise HTTPException(409, "Couldn't start the tip payment. Please try again.")
         session = await run_in_threadpool(lambda: stripe.checkout.Session.create(
             mode="payment",
             line_items=[{"price_data": {"currency": b.get("currency", "cad"), "product_data": {"name": f"Tip — {b['listing_title']}"},
@@ -695,19 +726,22 @@ async def add_tip(booking_id: str, body: TipIn, user: dict = Depends(get_current
 
 async def _apply_tip(b: dict, tip: int, charge_id: Optional[str], by: str) -> dict:
     """Tip after payment: if money is still held it's released with the booking; if already paid out, send now."""
-    if b.get("payout_status") == "paid_out":
-        if STRIPE_CONFIGURED and charge_id and not b.get("destination_charge"):
-            provider = await db.users.find_one({"id": b["provider_id"]})
-            await run_in_threadpool(lambda: stripe.Transfer.create(
-                amount=tip, currency=b.get("currency", "cad"), destination=provider["stripe_account_id"],
-                transfer_group=f"BOOKING_{b['id']}", source_transaction=charge_id,
-                idempotency_key=f"tip-transfer:{b['id']}:{charge_id}",
-            ))
-        await db.bookings.update_one({"id": b["id"]}, {"$inc": {"tip_cents": tip, "payout_cents": tip}})
-    elif b.get("payout_status") == "awaiting_bank":
-        await db.bookings.update_one({"id": b["id"]}, {"$inc": {"tip_cents": tip, "payout_cents": tip}})
-    else:
-        await db.bookings.update_one({"id": b["id"]}, {"$inc": {"tip_cents": tip}})
+    paid_out = b.get("payout_status") == "paid_out"
+    if paid_out and STRIPE_CONFIGURED and charge_id and not b.get("destination_charge"):
+        provider = await db.users.find_one({"id": b["provider_id"]})
+        await run_in_threadpool(lambda: stripe.Transfer.create(
+            amount=tip, currency=b.get("currency", "cad"), destination=provider["stripe_account_id"],
+            transfer_group=f"BOOKING_{b['id']}", source_transaction=charge_id,
+            idempotency_key=f"tip-transfer:{b['id']}:{charge_id}",
+        ))
+    inc = {"tip_cents": tip, "late_tip_cents": tip}  # late tips are separate payments (see refund_funds)
+    if b.get("payout_status") in ("paid_out", "awaiting_bank"):
+        inc["payout_cents"] = tip
+    await db.bookings.update_one({"id": b["id"]}, {"$inc": inc})
+    if paid_out and STRIPE_CONFIGURED and charge_id and b.get("destination_charge"):
+        # The tip already sits in the seller's payout account (manual payouts): send it on to their bank.
+        await db.users.update_one({"id": b["provider_id"]}, {"$inc": {"released_unpaid_cents": tip}})
+        await flush_payouts(b["provider_id"])
     out = await _update(b["id"], {}, "tip", by, amount_cents=tip)
     await _notify(b["provider_id"], "You got a tip! 💚", f"{b['customer_name']} tipped ${tip / 100:,.2f} on \"{b['listing_title']}\".", b["id"])
     return out
@@ -876,10 +910,18 @@ async def _prepare_payment(booking_id: str, body: PayIn, user: dict) -> tuple[di
     booking = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"]})
     if not booking:
         raise HTTPException(404, "Booking not found")
-    if booking["payment_status"] == "paid":
+    if booking["payment_status"] == "unpaid" and (booking.get("stripe_checkout_session_id") or booking.get("stripe_pending_pi")):
+        try:  # an earlier attempt may have gone through without us hearing back yet — never charge twice
+            await _sync_attempts(booking)
+        except stripe.error.StripeError:
+            pass
+        booking = await db.bookings.find_one({"id": booking_id})
+    if booking["payment_status"] != "unpaid":
         raise HTTPException(409, "Already paid")
     if booking["status"] not in ("pending", "accepted"):
         raise HTTPException(409, "This booking can't be paid now")
+    if _total({**booking, "discount_cents": 0, "tip_cents": body.tip_cents}) < MIN_CHARGE_CENTS:
+        raise HTTPException(400, "Card payments start at $0.50")
     provider = await db.users.find_one({"id": booking["provider_id"]}) or {}
     if booking.get("fee_model") == "v4":
         if not _payout_ready(provider):
@@ -899,7 +941,12 @@ async def _prepare_payment(booking_id: str, body: PayIn, user: dict) -> tuple[di
         try:
             await run_in_threadpool(lambda: stripe.PaymentIntent.cancel(old_pi))
         except stripe.error.StripeError:
-            pass
+            try:
+                state = (await run_in_threadpool(lambda: stripe.PaymentIntent.retrieve(old_pi))).status
+            except stripe.error.StripeError:
+                state = ""
+            if state in ("processing", "succeeded"):
+                raise HTTPException(409, "Your last payment is still being confirmed. Please wait a moment, then refresh.")
     from routes.promos import apply_discount
     disc = await apply_discount(booking, user, body.promo_code)
     q = fees.v4_booking_breakdown({**booking, "discount_cents": disc["discount_cents"], "tip_cents": tip, "refunded_cents": 0}) \
@@ -922,22 +969,28 @@ def _destination(booking: dict, provider: dict, q: dict) -> dict:
     return {"transfer_data": {"destination": provider["stripe_account_id"]}, "application_fee_amount": q["application_fee_cents"]}
 
 
-async def _demo_paid(booking_id: str, user: dict) -> Optional[dict]:
-    """Reviewer sample bookings: mark paid without a card so the whole flow can be reviewed."""
-    b = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"], "reviewer_demo": True})
+async def _no_charge(booking_id: str, body: PayIn, user: dict) -> Optional[dict]:
+    """Nothing to charge — App Store reviewer samples, and free listings without a tip — so confirm without a card."""
+    b = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"]})
     if not b:
         return None
+    demo = bool(b.get("reviewer_demo"))
+    if not demo and (int(b["amount_cents"]) > 0 or body.tip_cents > 0):
+        return None
+    if b["payment_status"] == "unpaid" and b["status"] not in ("pending", "accepted"):
+        raise HTTPException(409, "This booking can't be confirmed now")
     if await db.bookings.find_one_and_update({"id": booking_id, "payment_status": "unpaid"}, {"$set": {"payment_status": "processing"}}):
         await _mark_paid(booking_id, user["id"], {"tip_cents": 0, "payout_status": "none", "auto_release_at": None,
                                                   "discount_cents": 0, "discount_source": None})
-    return {"demo": True, "message": "Sample booking: marked paid, no card charged."}
+    return {"demo": demo, "free": not demo,
+            "message": "Sample booking: marked paid, no card charged." if demo else "Free booking confirmed, no card needed."}
 
 
 @router.post("/bookings/{booking_id}/payment-sheet")
 async def create_payment_sheet(booking_id: str, body: PayIn = PayIn(), user: dict = Depends(get_current_user)):
     """In-app payment (Stripe payment sheet): a PaymentIntent the app confirms natively."""
-    if demo := await _demo_paid(booking_id, user):
-        return demo
+    if done := await _no_charge(booking_id, body, user):
+        return done
     booking, disc, q, provider = await _prepare_payment(booking_id, body, user)
     tip = _clean_tip(body.tip_cents)
     total = q["total_cents"] if q else _total({**booking, "discount_cents": disc["discount_cents"], "tip_cents": tip})
@@ -957,8 +1010,8 @@ async def create_payment_sheet(booking_id: str, body: PayIn = PayIn(), user: dic
 @router.post("/bookings/{booking_id}/checkout")
 async def create_stripe_checkout(booking_id: str, body: PayIn = PayIn(), user: dict = Depends(get_current_user)):
     """Hosted Stripe page (used on web). Same destination-charge split as the in-app sheet."""
-    if demo := await _demo_paid(booking_id, user):
-        return demo
+    if done := await _no_charge(booking_id, body, user):
+        return done
     booking, disc, q, provider = await _prepare_payment(booking_id, body, user)
     tip = _clean_tip(body.tip_cents)
     amount, cur = int(booking["amount_cents"]), booking.get("currency", "cad")
@@ -1004,16 +1057,41 @@ async def _paid_by_intent(pi, by: Optional[str]) -> None:
                                                          "destination_charge": bool(pi.get("transfer_data"))})
 
 
+async def _tip_by_intent(pi) -> None:
+    """A tip PaymentIntent succeeded (in-app sheet) — apply it once."""
+    meta = pi.get("metadata") or {}
+    bid = meta.get("booking_id")
+    if not bid or meta.get("kind") != "tip_sheet" or pi.get("status") != "succeeded":
+        return
+    res = await db.bookings.update_one({"id": bid, "applied_tip_sessions": {"$ne": pi.get("id")}}, {"$push": {"applied_tip_sessions": pi.get("id")}})
+    if res.modified_count:
+        b = await db.bookings.find_one({"id": bid})
+        await _apply_tip(b, int(meta.get("tip_cents") or 0), pi.get("latest_charge"), b["customer_id"])
+
+
 @router.post("/bookings/{booking_id}/sync-payment")
 async def sync_payment(booking_id: str, user: dict = Depends(get_current_user)):
-    """Confirm Checkout results server-side (works even before a webhook is configured). Idempotent."""
+    """Confirm payment results server-side (works even before a webhook is configured). Idempotent."""
     b = await _booking_for(booking_id, user)
-    if not STRIPE_CONFIGURED:
-        return strip_id(b)
+    if STRIPE_CONFIGURED:
+        try:
+            await _sync_attempts(b)
+        except stripe.error.StripeError as e:
+            logger.warning(f"sync-payment failed for {booking_id}: {e}")
+            raise HTTPException(502, "Couldn't check the payment right now. Please try again in a moment.")
+    return await get_booking(booking_id, user)
+
+
+async def _sync_attempts(b: dict) -> None:
+    """Ask Stripe about this booking's open payment attempts (in-app sheet, hosted page, tips) and record what's paid."""
+    booking_id = b["id"]
     if b.get("stripe_pending_pi") and b.get("payment_status") == "unpaid":
         pi = await run_in_threadpool(lambda: stripe.PaymentIntent.retrieve(b["stripe_pending_pi"]))
         await _paid_by_intent(pi, b["customer_id"])
-    for sid in [b.get("stripe_checkout_session_id"), *b.get("stripe_tip_session_ids", [])]:
+    applied = set(b.get("applied_tip_sessions", []))
+    for pid in [p for p in b.get("stripe_tip_pi_ids", []) if p not in applied][-3:]:
+        await _tip_by_intent(await run_in_threadpool(stripe.PaymentIntent.retrieve, pid))
+    for sid in [b.get("stripe_checkout_session_id"), *[s for s in b.get("stripe_tip_session_ids", []) if s not in applied][-3:]]:
         if not sid:
             continue
         s = await run_in_threadpool(lambda: stripe.checkout.Session.retrieve(sid, expand=["payment_intent"]))
@@ -1033,7 +1111,6 @@ async def sync_payment(booking_id: str, user: dict = Depends(get_current_user)):
                 await _mark_paid(booking_id, b["customer_id"], {"tip_cents": int(meta.get("tip_cents") or 0), **_paid_discount(meta),
                                                                "stripe_payment_intent_id": pi_id, "stripe_charge_id": charge_id,
                                                                "destination_charge": bool(getattr(pi, "transfer_data", None))})
-    return await get_booking(booking_id, user)
 
 
 @router.post("/stripe/webhook")
@@ -1050,10 +1127,24 @@ async def stripe_webhook(request: Request):
 
     eid = event.get("id")
     if eid:
-        if await db.stripe_events.find_one({"id": eid}):
-            return {"received": True, "duplicate": True}
-        await db.stripe_events.insert_one({"id": eid, "type": event.get("type"), "at": now()})
+        try:
+            await db.stripe_events.insert_one({"id": eid, "type": event.get("type"), "at": now(), "status": "processing"})
+        except DuplicateKeyError:
+            # Seen before: only take it again if the earlier attempt failed part-way.
+            if not await db.stripe_events.find_one_and_update({"id": eid, "status": "failed"}, {"$set": {"status": "processing", "at": now()}}):
+                return {"received": True, "duplicate": True}
+    try:
+        await _process_event(event)
+    except Exception:
+        if eid:
+            await db.stripe_events.update_one({"id": eid}, {"$set": {"status": "failed"}})  # Stripe sends it again
+        raise
+    if eid:
+        await db.stripe_events.update_one({"id": eid}, {"$set": {"status": "done"}})
+    return {"received": True}
 
+
+async def _process_event(event) -> None:
     et = event.get("type")
     obj = event.get("data", {}).get("object", {})
     if et in ("checkout.session.completed", "checkout.session.async_payment_succeeded") and obj.get("payment_status") == "paid":
@@ -1078,6 +1169,7 @@ async def stripe_webhook(request: Request):
                                                          "stripe_charge_id": charge_id, "destination_charge": bool(obj.get("payment_intent") and pi_dest)})
     elif et == "payment_intent.succeeded":
         await _paid_by_intent(obj, None)
+        await _tip_by_intent(obj)
     elif et == "charge.dispute.created":
         b = await db.bookings.find_one({"stripe_charge_id": obj.get("charge")})
         if b:
@@ -1105,4 +1197,3 @@ async def stripe_webhook(request: Request):
             await refresh_payout_ready(u["id"])  # pays any waiting shares as soon as the seller is ready
     from routes.billing import handle_billing_event
     await handle_billing_event(et, obj)
-    return {"received": True}

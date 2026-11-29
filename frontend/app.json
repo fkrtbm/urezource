@@ -65,6 +65,7 @@
       [
         "@stripe/stripe-react-native",
         {
+          "merchantIdentifier": "merchant.com.emergent.studentmarketplace.sy9vox",
           "enableGooglePay": true,
           "disableSPM": true
         }

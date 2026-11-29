@@ -4,7 +4,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
-import * as WebBrowser from "expo-web-browser";
 import { payInApp } from "@/src/stripePay";
 
 import { theme, themed } from "@/src/theme";
@@ -13,7 +12,9 @@ import { api, authStore } from "@/src/api";
 import { toast } from "@/src/toast";
 import { Sheet } from "@/src/Sheet";
 import { confirmAction } from "@/src/safety";
-import { money, fmtSlot, fmtTime, ProtectionBadge, Timeline, TipPicker, DisputeSheet, MeetupSpotsSheet, PhotoStrip } from "@/src/booking-ui";
+import { money, fmtSlot, fmtDate, fmtTime, ProtectionBadge, Timeline, TipPicker, DisputeSheet, MeetupSpotsSheet, PhotoStrip } from "@/src/booking-ui";
+
+const payLabel = (cents: number, sample?: boolean) => (sample ? "Confirm sample booking" : cents === 0 ? "Confirm free booking" : `Pay ${money(cents)}`);
 
 export default function BookingDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,7 +49,8 @@ export default function BookingDetail() {
   const load = useCallback(async () => {
     try {
       let d = await api(`/bookings/${id}`);
-      if (((d.stripe_checkout_session_id || d.stripe_pending_pi) && d.payment_status === "unpaid") || d.stripe_tip_session_ids?.length > (d.applied_tip_sessions?.length || 0)) {
+      if (((d.stripe_checkout_session_id || d.stripe_pending_pi) && d.payment_status === "unpaid")
+        || (d.stripe_tip_session_ids?.length || 0) + (d.stripe_tip_pi_ids?.length || 0) > (d.applied_tip_sessions?.length || 0)) {
         d = await api(`/bookings/${id}/sync-payment`, { method: "POST" }).catch(() => d);
       }
       setB(d);
@@ -67,28 +69,59 @@ export default function BookingDetail() {
   };
   const post = (path: string, body?: any) => api(`/bookings/${id}/${path}`, { method: "POST", body: body ? JSON.stringify(body) : undefined });
 
-  const pay = () => run("pay", async () => {
+  const pay = async () => {
     const code = disc?.source === "promo" ? disc.code : undefined;
+    setBusy("pay");
     try {
-      const { status: r } = await payInApp({ sheetPath: `/bookings/${id}/payment-sheet`, checkoutPath: `/bookings/${id}/checkout`, body: { tip_cents: tip, promo_code: code } });
-      if (r === "cancelled") { setPayOpen(false); return; }
-      const d = await post("sync-payment");
-      if (r === "paid" && d?.payment_status !== "paid") toast.success("Payment received — confirming with your bank…");
-      if (b?.reviewer_demo) toast.show("Sample booking: no card was charged.");
-    } catch (e: any) {
-      const m = String(e.message);
-      if (!m.includes("not configured")) throw e; // real Stripe errors surface; demo fallback only when Stripe is off
-      await post("pay", { tip_cents: tip, promo_code: code }); // demo mode
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }
-    setPayOpen(false);
-  }, "Payment sent 🎉");
+      let status = "paid";
+      try {
+        ({ status } = await payInApp({ sheetPath: `/bookings/${id}/payment-sheet`, checkoutPath: `/bookings/${id}/checkout`, body: { tip_cents: tip, promo_code: code } }));
+      } catch (e: any) {
+        if (!String(e.message).includes("not configured")) throw e; // real Stripe errors surface; demo fallback only when Stripe is off
+        await post("pay", { tip_cents: tip, promo_code: code });
+      }
+      if (status === "cancelled") return; // sheet closed without paying: stay on checkout so they can try again
+      const d = await post("sync-payment").catch(() => null);
+      await load();
+      setPayOpen(false);
+      if (d?.payment_status === "paid") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        if (b?.reviewer_demo) toast.show("Sample booking: no card was charged.");
+        else toast.success(d.payout_status === "none" ? "Booking confirmed" : "Payment sent 🎉");
+      } else if (status === "paid") toast.show("Payment received — confirming with your bank…");
+      else toast.show("Finish paying on Stripe's secure page. This booking updates as soon as it's paid.");
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(""); }
+  };
 
-  const sendTip = () => run("tip", async () => {
-    const r = await post("tip", { tip_cents: tip });
-    if (r?.url) { await WebBrowser.openBrowserAsync(r.url); await post("sync-payment"); }
-    setTipOpen(false);
-  }, "Thanks for tipping!");
+  const sendTip = async () => {
+    setBusy("tip");
+    try {
+      const { status, data } = await payInApp({ sheetPath: `/bookings/${id}/tip`, checkoutPath: `/bookings/${id}/tip`, body: { tip_cents: tip } });
+      if (status === "cancelled") return;
+      await post("sync-payment").catch(() => null);
+      await load();
+      setTipOpen(false);
+      if (status === "paid" || !data?.url) toast.success("Thanks for tipping!");
+      else toast.show("Finish on Stripe's secure page. Your tip shows here once it's paid.");
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(""); }
+  };
+
+  const openChat = async () => {
+    const other = uid === b.customer_id ? b.provider_id : b.customer_id;
+    setBusy("chat");
+    try {
+      const convs = await api("/conversations");
+      let cid = convs.find((c: any) => c.participants?.includes(other) && c.listing_id === b.listing_id)?.id;
+      if (!cid) {
+        const m = await api("/messages", { method: "POST", body: JSON.stringify({ to_user_id: other, listing_id: b.listing_id, booking_id: b.id, text: `Hi! I'm messaging about the booking for "${b.listing_title}".` }) });
+        cid = m.conversation_id;
+      }
+      router.push(`/(app)/conversation/${cid}` as any);
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(""); }
+  };
 
   const cancel = () => {
     const paid = b?.payment_status === "paid";
@@ -141,7 +174,7 @@ export default function BookingDetail() {
         <Text style={styles.title}>{b.listing_title}</Text>
         <Text style={styles.meta}>{isCustomer ? `Provider: ${b.provider_name}` : `Customer: ${b.customer_name}`}</Text>
         {b.scheduled_at ? <Text style={styles.meta} testID="booking-when"><Ionicons name="time" size={13} /> {fmtSlot(b.scheduled_at)}</Text> : null}
-        {b.start_date ? <Text style={styles.meta} testID="booking-when"><Ionicons name="calendar" size={13} /> {b.start_date} → {b.end_date}</Text> : null}
+        {b.start_date ? <Text style={styles.meta} testID="booking-when"><Ionicons name="calendar" size={13} /> {fmtDate(b.start_date)} → {fmtDate(b.end_date)}</Text> : null}
         {b.notes ? <Text style={styles.meta}>Notes: {b.notes}</Text> : null}
         {b.package ? <Text style={styles.meta} testID="booking-package"><Ionicons name="pricetags" size={13} /> {b.package.tier[0].toUpperCase() + b.package.tier.slice(1)} package · {b.package.name}</Text> : null}
         {b.answers?.length ? (
@@ -190,14 +223,20 @@ export default function BookingDetail() {
 
         {/* Customer actions */}
         {isCustomer && b.payment_status === "unpaid" && ["pending", "accepted"].includes(b.status) && (
-          <Button title={`Pay ${money(base)}`} onPress={openPay} testID="pay-btn" />
+          <Button title={payLabel(base, b.reviewer_demo)} onPress={openPay} testID="pay-btn" />
         )}
         {isCustomer && paid && ["confirmed", "in_progress", "completed"].includes(b.status) && b.payout_status === "held" && !b.dispute_open && (
           <Button title="Confirm it's done & release payment" onPress={confirmDone} loading={busy === "confirm"} testID="confirm-done-btn" />
         )}
         {b.can_dispute && <Button title="Report a problem" variant="outline" onPress={() => setDisputeOpen(true)} testID="dispute-btn" />}
-        {isCustomer && b.status === "completed" && ["paid", "partially_refunded"].includes(b.payment_status) && (
+        {isCustomer && b.status === "completed" && !b.reviewer_demo && ["paid", "partially_refunded"].includes(b.payment_status) && (
           <Button title="Add a tip" variant="secondary" onPress={() => { setTip(0); setTipOpen(true); }} testID="add-tip-btn" />
+        )}
+        {(isCustomer || isProvider) && (
+          <Button title={`Message ${isCustomer ? b.provider_name : b.customer_name}`} variant="outline" onPress={openChat} loading={busy === "chat"} testID="booking-message-btn" />
+        )}
+        {isCustomer && ["completed", "cancelled", "declined"].includes(b.status) && (
+          <Button title="Book again" variant="secondary" onPress={() => router.push(`/(app)/listing/${b.listing_id}` as any)} testID="book-again-btn" />
         )}
 
         {inPerson && paid && open && (
@@ -292,9 +331,9 @@ export default function BookingDetail() {
           <Ionicons name="logo-apple" size={16} color={theme.colors.onSurfaceSecondary} />
           <Ionicons name="logo-google" size={14} color={theme.colors.onSurfaceSecondary} />
           <Ionicons name="card" size={16} color={theme.colors.onSurfaceSecondary} />
-          <Text style={styles.walletText}>{Platform.OS === "web" ? "Pay by card, Apple Pay or Google Pay on Stripe's secure page" : "Pay securely by card, Apple Pay or Google Pay without leaving uRezource"}</Text>
+          <Text style={styles.walletText}>{Platform.OS === "web" ? "Pay by card, Apple Pay or Google Pay on Stripe's secure page" : `Pay securely by card or ${Platform.OS === "ios" ? "Apple Pay" : "Google Pay"} without leaving uRezource`}</Text>
         </View>
-        <Button title={`Pay ${money(base - payDisc + tip)}`} onPress={pay} loading={busy === "pay"} disabled={checking} testID="pay-confirm-btn" />
+        <Button title={payLabel(base - payDisc + tip, b.reviewer_demo)} onPress={pay} loading={busy === "pay"} disabled={checking} testID="pay-confirm-btn" />
       </Sheet>
       <Sheet visible={tipOpen} onClose={() => setTipOpen(false)} title={`Tip ${b.provider_name}`} testID="tip-sheet">
         <TipPicker base={b.amount_cents} value={tip} onChange={setTip} />

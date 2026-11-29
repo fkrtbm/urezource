@@ -132,6 +132,7 @@ class PayIn(BaseModel):
 
 class TipIn(BaseModel):
     tip_cents: int
+    mode: Literal["sheet", "checkout"] = "checkout"
 
 
 class ProgressIn(BaseModel):

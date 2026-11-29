@@ -114,15 +114,16 @@ def v4_booking_breakdown(b: dict) -> dict:
     price, tip = int(b["amount_cents"]), int(b.get("tip_cents", 0))
     buyer, seller, prot = int(b.get("buyer_fee_cents", 0)), int(b.get("seller_fee_cents", 0)), int(b.get("protection_cents", 0))
     disc = min(int(b.get("discount_cents", 0) or 0), buyer + seller)
-    total = price + buyer + prot - disc + tip
+    late = min(int(b.get("late_tip_cents", 0) or 0), tip)  # tips added after payment: separate payments, 100% to the seller, never refunded
+    total = price + buyer + prot - disc + tip - late      # the booking payment itself
     refunded = min(int(b.get("refunded_cents", 0) or 0), total)
     keep = (total - refunded) / total if total else 0.0  # Stripe refunds the application fee and seller transfer proportionally
     app_fee = round((buyer + seller + prot - disc) * keep)
-    net = round((price - seller + tip) * keep)
-    proc = processing_fee(total - refunded)  # destination charges: uRezource pays Stripe's processing
+    net = round((price - seller + tip - late) * keep) + late
+    proc = processing_fee(total - refunded) + processing_fee(late)  # destination charges: uRezource pays Stripe's processing
     return {"price_cents": price, "tip_cents": tip, "cut_bps": int(b.get("cut_bps", 0)), "platform_cut_cents": round((buyer + seller) * keep),
             "buyer_fee_cents": buyer, "seller_fee_cents": seller, "protection_cents": round(prot * keep),
-            "discount_cents": disc, "total_cents": total, "refunded_cents": refunded, "application_fee_cents": app_fee,
+            "discount_cents": disc, "total_cents": total + late, "refunded_cents": refunded, "application_fee_cents": app_fee,
             "processing_cents": proc, "provider_processing_cents": 0, "platform_processing_cents": proc,
             "net_cents": net, "platform_net_cents": app_fee - proc}
 

@@ -13,11 +13,12 @@ from core import db, now, make_id, pw
 
 SELLER_EMAIL = "sample.seller@urezource.ca"
 DEMO_STATUS = "reviewer_demo"
+TUTORING_HOURS = {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "18:00", "slot_minutes": 60}
 
 SAMPLES = [
     {"title": "Calculus I tutoring (sample)", "listing_type": "service", "category_slug": "tutoring", "price_cents": 3500,
      "description": "Sample listing for App Store review. One-hour MAT135 tutoring session on campus or online: limits, derivatives and exam prep.",
-     "tags": ["calculus", "math", "tutoring"]},
+     "tags": ["calculus", "math", "tutoring"], "availability": "Mon–Sat, 10am–6pm", "weekly_availability": TUTORING_HOURS},
     {"title": "Mini fridge rental for the term (sample)", "listing_type": "rental", "category_slug": "storage", "price_cents": 6000,
      "description": "Sample listing for App Store review. Compact 3.1 cu ft fridge, clean and working, pick-up near the main library.",
      "tags": ["fridge", "residence", "rental"]},
@@ -63,3 +64,6 @@ async def ensure_reviewer_demo() -> None:
             "cancellation_policy": "flexible", "packages": [], "questions": [], "availability": None, **s, "status": DEMO_STATUS, "reviewer_demo": True,
             "rating_avg": 0.0, "rating_count": 0, "created_at": now(), "provider_pro": False, "is_boosted": False, "boosted_until": None,
         } for s in SAMPLES])
+    # Samples created before the hours were set: keep the shown availability and the bookable slots in step.
+    await db.listings.update_many({"reviewer_demo": True, "listing_type": "service"},
+                                  {"$set": {"availability": SAMPLES[0]["availability"], "weekly_availability": TUTORING_HOURS}})

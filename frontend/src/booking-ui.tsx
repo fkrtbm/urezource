@@ -26,6 +26,11 @@ const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T12:00:00`);
   return { dow: d.toLocaleDateString("en-CA", { weekday: "short" }), day: d.getDate(), mon: d.toLocaleDateString("en-CA", { month: "short" }) };
 };
+export const fmtDate = (isoDay?: string) => {
+  if (!isoDay) return "";
+  const d = fmtDay(isoDay);
+  return `${d.dow} ${d.mon} ${d.day}`;
+};
 export const fmtSlot = (s?: string) => {
   if (!s) return "";
   const [date, time] = s.split("T");
@@ -44,7 +49,12 @@ export const fmtTime = (t?: string) => {
 export function SlotPicker({ listingId, value, onChange }: { listingId: string; value: string; onChange: (s: string) => void }) {
   const [data, setData] = useState<any>(null);
   const [day, setDay] = useState(0);
-  useEffect(() => { api(`/listings/${listingId}/slots`).then(setData).catch(() => setData({ mode: "open", days: [] })); }, [listingId]);
+  useEffect(() => {
+    api(`/listings/${listingId}/slots`).then((d) => {
+      setData(d);
+      setDay(Math.max(0, (d.days || []).findIndex((x: any) => x.slots.some((s: any) => s.available)))); // open on the first day with a free time
+    }).catch(() => setData({ mode: "open", days: [] }));
+  }, [listingId]);
   if (!data) return <ActivityIndicator color={theme.colors.brandPrimary} />;
   if (data.mode !== "slots") return null;
   if (!data.days.length) return <Text style={styles.muted}>No open times in the next two weeks. Message the provider to arrange a time.</Text>;
@@ -171,7 +181,8 @@ export function Timeline({ b }: { b: any }) {
   const done: any[] = b.timeline || [{ step: "requested", at: b.created_at }];
   const doneSteps = new Set(done.map((s) => s.step));
   const ended = ["cancelled", "declined"].includes(b.status) || b.payout_status === "paid_out" || b.payout_status === "refunded";
-  const pending = ended ? [] : ["accepted", "paid", b.listing_type === "rental" ? "picked_up" : "started", "completed", "paid_out"].filter((s) => !doneSteps.has(s));
+  const noCharge = doneSteps.has("paid") && b.payout_status === "none"; // free or sample booking: nothing held, nothing to pay out
+  const pending = ended ? [] : ["accepted", "paid", b.listing_type === "rental" ? "picked_up" : "started", "completed", "paid_out"].filter((s) => !doneSteps.has(s) && !(noCharge && s === "paid_out"));
   const rows = [...done.map((s) => ({ ...s, done: true })), ...pending.map((s) => ({ step: s, done: false }))];
   return (
     <View testID="booking-timeline">
@@ -187,7 +198,7 @@ export function Timeline({ b }: { b: any }) {
               {i < rows.length - 1 && <View style={[styles.tlLine, { backgroundColor: s.done ? theme.colors.brandPrimary : theme.colors.border }]} />}
             </View>
             <View style={{ flex: 1, paddingBottom: theme.spacing.md }}>
-              <Text style={[styles.tlLabel, !s.done && { color: theme.colors.muted, fontWeight: "500" }]}>{STEP_LABEL[s.step] || s.step}{s.step === "tip" && s.amount_cents ? ` · ${money(s.amount_cents)}` : ""}</Text>
+              <Text style={[styles.tlLabel, !s.done && { color: theme.colors.muted, fontWeight: "500" }]}>{s.step === "paid" && noCharge ? (b.reviewer_demo ? "Paid" : "Confirmed") : STEP_LABEL[s.step] || s.step}{s.step === "tip" && s.amount_cents ? ` · ${money(s.amount_cents)}` : ""}</Text>
               {s.done && s.at ? <Text style={styles.tlTime}>{fmtTime(s.at)}</Text> : null}
             </View>
           </View>

@@ -1,4 +1,4 @@
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, Pressable, ActivityIndicator, Linking } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -13,7 +13,6 @@ import { Avatar } from "@/src/Avatars";
 import { toast } from "@/src/toast";
 import { ReportSheet, confirmAction } from "@/src/safety";
 import * as Haptics from "expo-haptics";
-import { Linking } from "react-native";
 import { ReplyBadge } from "@/src/market-ui";
 import { ProBadge } from "@/src/pro";
 

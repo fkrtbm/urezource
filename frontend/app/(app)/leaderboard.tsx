@@ -1,4 +1,4 @@
-import { View, Text, FlatList, Pressable, ActivityIndicator, ScrollView } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";

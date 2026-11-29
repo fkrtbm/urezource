@@ -1,10 +1,9 @@
 import { View, Text, StyleSheet, ScrollView, FlatList, Pressable, TextInput, ActivityIndicator, RefreshControl } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Image } from "expo-image";
 import Ionicons from "@react-native-vector-icons/ionicons";
-import { BlurView } from "expo-blur";
 
 import { theme, themed } from "@/src/theme";
 import { Chip, Wordmark } from "@/src/ui";

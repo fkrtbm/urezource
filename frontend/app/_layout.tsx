@@ -1,3 +1,4 @@
+/* eslint-disable import/namespace -- the linter can't read these Expo modules' exports; they exist at runtime */
 import { Stack, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as Notifications from "expo-notifications";

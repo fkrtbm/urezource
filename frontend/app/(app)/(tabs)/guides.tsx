@@ -1,7 +1,6 @@
 import { View, Text, FlatList, Pressable, ActivityIndicator, TextInput, ScrollView, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
-import { useFocusEffect } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 
@@ -37,7 +36,7 @@ export default function Guides() {
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, tag]);
 
   const toggleSave = async (id: string) => {
-    const next = new Set(saved); next.has(id) ? next.delete(id) : next.add(id); setSaved(next);
+    const next = new Set(saved); if (next.has(id)) next.delete(id); else next.add(id); setSaved(next);
     try { await api(`/guides/${id}/bookmark`, { method: "POST" }); }
     catch (e: any) { setSaved(saved); toast.error(e.message); }
   };

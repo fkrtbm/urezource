@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import os
 
-from core import db, pw, now, make_id
+from pymongo.errors import OperationFailure
+
+from core import db, now, make_id
 from institutions_seed import CANADIAN_INSTITUTIONS, CATEGORIES
 
 
@@ -52,6 +54,22 @@ async def ensure_indexes() -> None:
     await db.listings.create_index([("provider_id", 1), ("status", 1)])
     await db.bookings.create_index([("customer_id", 1)])
     await db.bookings.create_index([("provider_id", 1)])
+    # Hot paths: feed, slot checks, payment webhooks, boost results, reviews. Best-effort: an index that already
+    # exists with other options must never stop the app from starting.
+    for coll, keys, opts in (
+        (db.listings, [("status", 1), ("created_at", -1)], {}),
+        (db.bookings, [("listing_id", 1), ("status", 1)], {}),
+        (db.bookings, [("stripe_charge_id", 1)], {"sparse": True}),
+        (db.users, [("stripe_account_id", 1)], {"sparse": True}),
+        (db.listing_views, [("listing_id", 1), ("day", 1)], {}),
+        (db.boosts, [("listing_id", 1), ("status", 1)], {}),
+        (db.reviews, [("listing_id", 1), ("status", 1)], {}),
+        (db.conversations, [("participants", 1), ("last_at", -1)], {}),
+    ):
+        try:
+            await coll.create_index(keys, **opts)
+        except OperationFailure:
+            pass
     await db.messages.create_index([("conversation_id", 1), ("created_at", 1)])
     await db.messages.create_index([("to_user_id", 1), ("read", 1)])
     await db.notifications.create_index([("user_id", 1), ("read", 1), ("created_at", -1)])

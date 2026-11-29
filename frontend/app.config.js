@@ -1,3 +1,4 @@
+/* global __dirname */
 // Extends app.json at build time. The Firebase `google-services.json` (needed only for push
 // notifications) is referenced ONLY when the file actually exists, so EAS prebuild never fails
 // with "google-services.json is missing" on builds where it hasn't been provided yet.

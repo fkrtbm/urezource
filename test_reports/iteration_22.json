@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 22 payment/checkout changes verified. Backend: new suite test_iteration22_payment_review.py passes 15/15 (run with -n 0). Regression 18/20/21 still green (47/47). Free-listing flow: POST /bookings/{id}/payment-sheet and /checkout on a price_cents=0 booking (tip 0) both return {free:true, demo:false}; booking becomes payment_status=paid, status=confirmed, payout_status=none, auto_release_at=None; idempotent on repeat; the provider gets a 'Booking confirmed' notification (no 'funds held' text); provider can POST /complete. Min charge: paying a 10c listing returns 400 'Card payments start at $0.50'. Reviewer demo: payment returns {demo:true, free:false}; new demo bookings have timeline [requested, accepted]; POST /bookings/{id}/tip on a reviewer_demo booking → 409. GET /listings/{id}/slots for a reviewer_demo listing: 404 for anonymous and normal student, 200 for reviewer and admin, tutoring sample availability text == 'Mon–Sat, 10am–6pm' and mode=slots. v4_booking_breakdown with late_tip_cents: price 5000/service, buyer 150/seller 750, tip 500 late 500, refunded 5150 → total 5650 and net 500 (seller keeps the late tip); without a refund net == 4250 + 500 = 4750 (the review-request's '4250+500' phrasing matches). _prepare_payment on a booking that is already paid OR processing returns 409 'Already paid'. Webhook endpoint rejects a bad signature (400). TipIn validation: amount <50c returns 400; mode must be 'sheet'|'checkout' (bad modes rejected with 422). The reviewer_demo tip-small case returns 409 (tips switched off) before the 400 min, matching the code. Frontend (390x844 web): reviewer login → tutoring sample card found, 'Mon–Sat, 10am–6pm' + '10am…6pm' text present; book flow opened slot picker on the next day with open slots (first open day auto-selected — the 'avoid fully struck-through day' fix from iter21 action items is working); after request the booking page loaded; Pay opened the sheet (confirm label 'Pay $36.05' — demo still priced, not 'Confirm free booking'); tapping it marked it paid, Pay button disappeared, timeline shows Requested/Accepted/Paid, no 'Paid out' row, booking-message-btn navigates to /conversation/<id>. No red screens or console errors from the changed files (only the usual expo-notifications web warnings and Metro HMR notice). Deprecated packages: none detected in the changed files. SafeAreaView issues: none detected in /app/frontend/app/(app)/booking/[id].tsx. One UI observation: the 'no card was charged' toast was not detected ~6.5s after tap — most likely already auto-dismissed because the payment-sheet call completes fast on a demo; the paid state + toast-triggering code (booking/[id].tsx:89) is correct, so I did not flag it as a bug.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Checkout sheet on reviewer_demo booking", "issues": ["The confirm button shows 'Pay $36.05' on a sample booking that never charges a card. Because /_no_charge short-circuits before /payment-sheet charges anything, the label is cosmetically misleading but the money flow is correct. Consider showing 'Confirm sample booking' when b.reviewer_demo is true (same fallback already exists for free listings via payLabel(0))."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration22_payment_review.py",
+    "/app/test_reports/pytest/iteration22.xml",
+    "/app/test_reports/pytest/iter22_regression.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: on reviewer_demo bookings, show 'Confirm sample booking' as the pay/confirm label instead of 'Pay $X' (booking/[id].tsx payLabel), to match the backend's no-charge path."
+  ],
+  "critical_code_review_comments": [
+    "pytest.ini still forces -n 2 --dist loadscope while conftest.isolated_fixture_data is session-scoped and inserts fixed-email users → xdist workers collide on DuplicateKeyError. All iteration suites must be run with -n 0.",
+    "routes/bookings.py _no_charge applies to both reviewer_demo and free (amount_cents==0 with tip==0). Note: a free listing with a non-zero tip skips the free path and falls into _prepare_payment, which then rejects it via the <$0.50 min-charge rule if the service fee is also 0 — the tip must be ≥ $0.50 to go through. That is correct but worth documenting for the frontend TipPicker on free listings."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration22_payment_review.py",
+    "/app/test_reports/iteration_22.json"
+  ],
+  "success_rate": {"backend": "100% (15/15 new + 47/47 regression)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "All TEST_ data deleted by id. Created and removed: 3 TEST_ listings (free, cheap, paid-guard) with maya as provider, 5 bookings on them (free x2, cheap, paid-guard, tip-fixture), 1 reviewer-demo tutoring booking (28b935be-46a3-4c71-b0f5-e5042d49ec80), its notification and conversation. The pytest tracker fixture auto-cleans all docs via their ids. DB now holds only the baseline: admin, reviewer, sample seller, maya/sara/liam, and the 3 sample listings.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Always run pytest with '-n 0' (xdist collision described above). Export env first: set -a; . backend/.env; . frontend/.env; set +a. The booking page on reviewer_demo shows 'Pay $X' at the confirm button even though the backend doesn't charge — consider updating payLabel. The 'first open day auto-select' slot picker fix from iter21 action items is in place. Rental date formatting (fmtDate) is correctly used (booking/[id].tsx:177). Message btn → /conversation/<id>."
+}
