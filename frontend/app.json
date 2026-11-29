@@ -10,7 +10,6 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.emergent.studentmarketplace.sy9vox",
-      "usesAppleSignIn": true,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Attach photos to your uRezource listings",
         "ITSAppUsesNonExemptEncryption": false
@@ -66,7 +65,6 @@
       [
         "@stripe/stripe-react-native",
         {
-          "merchantIdentifier": "merchant.com.emergent.studentmarketplace.sy9vox",
           "enableGooglePay": true,
           "disableSPM": true
         }

@@ -142,3 +142,6 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Apple Pay / Google Pay in the payment sheet: Stripe plugin merchantIdentifier merchant.com.emergent.studentmarketplace.sy9vox, enableGooglePay; initStripe merchantIdentifier; sheet applePay/googlePay (testEnv for pk_test). Needs Merchant ID registered in Apple + Stripe Apple Pay certificate. Native build only.
 - Promo codes limited to schools (institution_ids/names; error "only for students at X"); GET /admin/promo-codes/{id}/report (uses, students, discount, booking value, by school, recent). Admin UI: SchoolPicker + PromoReport.
 - Boost results: daily listing views (listing_views, counted on non-owner GET /listings/{id}); GET /listings/{id}/boost-results (views/saves/requests during each boost vs the same span before). My Listings → "Boost results".
+
+## iOS signing fix (pending Apple setup)
+- Removed `merchantIdentifier` from the @stripe/stripe-react-native plugin (it adds the Apple Pay in-app-payments entitlement, which the current provisioning profile lacks) and removed `ios.usesAppleSignIn` (Apple sign-in was removed). Re-add merchantIdentifier "merchant.com.emergent.studentmarketplace.sy9vox" once the Merchant ID is registered in Apple Developer + Stripe and iOS credentials are regenerated with Apple Pay. Google Pay stays enabled.
