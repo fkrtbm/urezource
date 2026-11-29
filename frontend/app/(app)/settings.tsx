@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
+import * as WebBrowser from "expo-web-browser";
 
 import { theme, themed, themeStore } from "@/src/theme";
 import { Button, Card } from "@/src/ui";
@@ -22,8 +23,8 @@ export default function Settings() {
   const [message, setMessage] = useState("");
   const [supportSent, setSupportSent] = useState(false);
 
-  // legal modal
-  const [showLegal, setShowLegal] = useState<null | "terms" | "privacy">(null);
+  // public legal pages (same URLs as the App Store listing)
+  const openLegal = (page: "terms" | "privacy") => WebBrowser.openBrowserAsync(`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/legal/${page}`);
 
   // account security
   const [showPw, setShowPw] = useState(false);
@@ -231,36 +232,20 @@ export default function Settings() {
           {/* Legal */}
           <Card>
             <Text style={styles.sectionTitle}>Terms & Policies</Text>
-            <Pressable onPress={() => setShowLegal("terms")} style={styles.linkRow} testID="terms-btn">
+            <Pressable onPress={() => openLegal("terms")} style={styles.linkRow} testID="terms-btn">
               <Text style={styles.linkText}>Terms of Service</Text>
               <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
             </Pressable>
-            <Pressable onPress={() => setShowLegal("privacy")} style={styles.linkRow} testID="privacy-btn">
+            <Pressable onPress={() => openLegal("privacy")} style={styles.linkRow} testID="privacy-btn">
               <Text style={styles.linkText}>Privacy Policy</Text>
               <Ionicons name="chevron-forward" size={16} color={theme.colors.muted} />
             </Pressable>
+            <Text style={styles.sectionSub} testID="contact-email">Questions about privacy or your account: {CONTACT_EMAIL}</Text>
           </Card>
 
           <Text style={styles.version}>uRezource · v1.0.0</Text>
         </ScrollView>
 
-        {/* Legal overlay */}
-        {showLegal && (
-          <View style={styles.overlay} testID="legal-overlay">
-            <SafeAreaView style={styles.overlayContent}>
-              <View style={styles.header}>
-                <Pressable onPress={() => setShowLegal(null)} testID="close-legal"><Ionicons name="close" size={24} color={theme.colors.onSurface} /></Pressable>
-                <Text style={styles.title}>{showLegal === "terms" ? "Terms of Service" : "Privacy Policy"}</Text>
-                <View style={{ width: 24 }} />
-              </View>
-              <ScrollView contentContainerStyle={{ padding: theme.spacing.lg, gap: theme.spacing.md }}>
-                <Text style={styles.legalTitle}>{showLegal === "terms" ? "uRezource Terms of Service" : "uRezource Privacy Policy"}</Text>
-                <Text style={styles.legalMeta}>Last updated: Feb 2026</Text>
-                <Text style={styles.legal}>{showLegal === "terms" ? TERMS : PRIVACY}</Text>
-              </ScrollView>
-            </SafeAreaView>
-          </View>
-        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -287,68 +272,7 @@ function ToggleRow({ icon, label, desc, value, onChange, loading, testID }: any)
   );
 }
 
-const TERMS = `Welcome to uRezource. By using our platform, you agree to these terms.
-
-1. Eligibility. You must be at least 18 or a currently enrolled post-secondary student in Canada.
-
-2. Listings. You are responsible for the accuracy, safety, and legality of the services or items you list. Prohibited: illegal services, academic dishonesty, alcohol/drugs, weapons, adult content.
-
-3. Bookings & Payments. uRezource collects a 20% platform fee on paid bookings. Providers receive 80% via Stripe Connect after the dispute window (7 days). Cancellations follow the listing's stated policy.
-
-4. Trust & Safety. All users must respect others. Reports are reviewed within 48 hours. Repeat violations result in account termination.
-
-5. Reviews. Reviews are only permitted after a completed transaction and must reflect a genuine experience.
-
-6. Content Ownership. You retain rights to content you upload. You grant uRezource a limited license to display it in the app.
-
-7. Limitation of Liability. uRezource is a platform, not a party to individual transactions. We make no warranty on quality or fitness of listings.
-
-8. Termination. You can delete your account anytime. We may suspend accounts violating these terms.
-
-9. Governing Law. These terms are governed by the laws of Ontario, Canada.
-
-Contact: legal@urezource.example`;
-
-const PRIVACY = `uRezource respects your privacy and complies with PIPEDA and provincial privacy laws.
-
-1. Information We Collect
-- Account: name, email, school, role mode
-- Listings: photos, descriptions, prices
-- Payments: processed by Stripe (we don't store card numbers)
-- Usage: device, session logs, AI request history
-
-2. How We Use It
-- Match you with providers/seekers on your campus
-- Process bookings and payouts
-- Detect fraud and enforce safety policies
-- Improve product quality
-
-3. Sharing
-- With other users: profile info visible on your listings
-- Stripe: payment processing
-- Never sold to third parties
-
-4. Your Rights (PIPEDA)
-- Access: request a copy of your data
-- Correction: fix any inaccuracies
-- Deletion: request account removal
-- Withdrawal of consent
-
-5. Data Storage
-- Stored on secure servers in Canada or the US
-- Retained while your account is active + 12 months
-
-6. Cookies & Tracking
-- Session cookies for auth
-- No third-party ad trackers
-
-7. Children
-- Not for users under 18
-
-8. Changes
-- Material changes announced 30 days in advance
-
-Contact: privacy@urezource.example`;
+const CONTACT_EMAIL = "fkrtbmbusiness@gmail.com";
 
 const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.colors.surface },
@@ -374,9 +298,4 @@ const styles = themed(() => ({
   deleteBtn: { flex: 1, height: 54, borderRadius: theme.radius.pill, backgroundColor: theme.colors.error, alignItems: "center", justifyContent: "center" },
   deleteBtnText: { fontSize: 15, fontWeight: "700", color: theme.colors.onSurface },
   version: { textAlign: "center", color: theme.colors.muted, fontSize: 12, marginTop: theme.spacing.lg },
-  overlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: theme.colors.surface },
-  overlayContent: { flex: 1 },
-  legalTitle: { fontSize: 20, fontWeight: "800", color: theme.colors.onSurface },
-  legalMeta: { fontSize: 12, color: theme.colors.muted },
-  legal: { fontSize: 14, lineHeight: 22, color: theme.colors.onSurfaceSecondary },
 }));

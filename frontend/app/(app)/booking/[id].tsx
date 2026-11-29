@@ -74,6 +74,7 @@ export default function BookingDetail() {
       if (r === "cancelled") { setPayOpen(false); return; }
       const d = await post("sync-payment");
       if (r === "paid" && d?.payment_status !== "paid") toast.success("Payment received — confirming with your bank…");
+      if (b?.reviewer_demo) toast.show("Sample booking: no card was charged.");
     } catch (e: any) {
       const m = String(e.message);
       if (!m.includes("not configured")) throw e; // real Stripe errors surface; demo fallback only when Stripe is off

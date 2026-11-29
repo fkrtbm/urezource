@@ -1,0 +1,50 @@
+{
+  "summary": "Tested the legal pages, the reviewer demo, school promos plus promo report, boost results, and Apple Pay/Google Pay config (code review only), then ran the full regression. Backend: new suite test_iteration20 has 17 tests, 15 pass. Both failures come from one bug: GET /api/listings/{id}/slots only looks up status 'active', so it returns 404 to the reviewer for the sample service and rental. Frontend critical bug: on listing/[id].tsx the 'Book now' button only renders when status === 'active'. On the reviewer's sample listings the screen shows 'This listing is no longer available.' with no Book button, so the reviewer cannot book a sample in the UI. Pay flow works once a booking exists: I created one via the API, tapped Pay, saw the toast 'Sample booking: no card was charged.', and the booking showed as paid. Settings Terms/Privacy open the public pages, contact-email shows fkrtbmbusiness@gmail.com, and there are no .example emails in the app. Admin promo flow works: school search, chip, create, the 'Only University of Toronto' tag, and the report with stats. My Listings boost results work for both the empty state and results. Feed visibility, demo payment-sheet/checkout, restart idempotency, school-limited promos, report math and boost-results math all pass. Regression run in 4 chunks: 297 passed, 2 failed (the new slots tests). One flaky test, test_forgot_password_rate_limit, passed on retry. Deprecated packages: none found. SafeAreaView issues: none.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/listings/{id}/slots", "issue": "Query is {status:'active'}, so it returns 404 for the reviewer on reviewer_demo listings. The sample service has weekly_availability (seed.py:46 migration added it to every service listing), so POST /bookings needs a slot ('Pick an open time slot' 400). The app's slot picker gets the 404 and falls back to 'open' with no slot, so the reviewer can't book the service sample. The rental date picker can't load booked ranges either. Reference: /app/backend/routes/bookings.py:373", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "_mark_paid for reviewer_demo bookings", "issue": "Demo paid bookings get payout_status 'held' and an auto_release_at. release_loop will auto-release them to the Sample Seller, who has no payout account, so they go to awaiting_bank and admins get a 'hasn't added bank details' alert after 60 days. The flow also sends the seller 'Add your bank details' and sets bank_reminder_sent on the sample seller, and sends a receipt email. Skip release/payout/reminders when reviewer_demo is set. Reference: routes/bookings.py:123-140"},
+      {"endpoint": "POST /bookings/{id}/payment-sheet|checkout (demo)", "issue": "The checkout sheet quotes a first-booking discount for the demo booking (−$1.74, total $10.62 on the $12 guide), but the demo path marks it paid with no discount. The booking then shows Total $12.36, so the two numbers don't match. Either skip the discount quote or apply it in the demo path."},
+      {"endpoint": "POST /api/bookings (demo)", "issue": "The booking is created with status 'accepted', but the timeline has no 'accepted' step. The booking screen shows Requested ✓, Paid ✓, then 'Accepted' unchecked."},
+      {"endpoint": "GET /api/listings/{id} views", "issue": "listing_views are counted per UTC day (now().date()) and only for logged-in viewers, so anonymous views are not counted. The boost start day falls in both the 'during' and 'before' windows (day granularity), so views on that day are counted twice. Reference: routes/listings.py:100, routes/billing.py:218"},
+      {"endpoint": "GET /api/legal/*", "issue": "UPDATED = 'June 2026' is a future 'last updated' date (current is Jan 2026). Reference: routes/legal.py:11"},
+      {"endpoint": "seed.py test-title sweep", "issue": "Info: a startup/periodic sweep sets status 'removed' on any listing whose title starts with 'TEST_'. UI test data must avoid that title prefix."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "app/(app)/listing/[id].tsx", "issue": "The Book button (line 252) and the offer button (line 221) only render when listing.status === 'active'. The status note (line 175) shows 'This listing is no longer available.' for status reviewer_demo. The reviewer sees the 3 sample listings in Explore but cannot book any of them. Treat 'reviewer_demo' as bookable for the reviewer.", "testID": "listing-book-btn", "priority": "CRITICAL"},
+      {"component": "src/PromoReport.tsx", "issue": "money(0) returns 'Free', so a code with no uses shows 'Discount given: Free / Booking value: Free'. It should show $0.00.", "testID": "report-discount", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Reviewer: Explore → sample → book → pay", "issue": "Blocked at the book step (no Book button, /slots 404). The pay step works: after creating the booking via the API, tapping pay-btn then pay-confirm-btn shows the toast 'Sample booking: no card was charged.' and the booking is paid/confirmed.", "affected_testIDs": ["listing-book-btn", "book-sheet"]}
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration20_legal_reviewer_promos_boost.py", "/app/backend/tests/seed_iter20_ui.py", "/app/backend/tests/cleanup_killed_run.py", "/app/test_reports/pytest/pytest_iter20.xml", "/app/test_reports/pytest/reg_a.xml", "/app/test_reports/pytest/reg_b.xml", "/app/test_reports/pytest/reg_c.xml", "/app/test_reports/pytest/reg_d.xml"],
+  "action_items": [
+    "CRITICAL: routes/bookings.py:373 listing_slots: allow status reviewer_demo for reviewer viewers (use get_optional_user + visible_statuses), the same way create_booking does.",
+    "CRITICAL: app/(app)/listing/[id].tsx lines 175/221/252: treat status 'reviewer_demo' like 'active' (show Book now, hide 'no longer available').",
+    "Demo bookings: skip auto-release/payout, the 'Add your bank details' notification, bank_reminder_sent and the receipt email when reviewer_demo is set.",
+    "Demo checkout: don't quote a discount, or apply it, so the sheet total matches the paid booking total.",
+    "Add the 'accepted' timeline step for demo bookings (created as accepted).",
+    "PromoReport: show $0.00 instead of 'Free' for zero money values.",
+    "Optional: count listing_views per Toronto day and avoid counting the boost start day in both windows. Set the legal UPDATED date to a current date."
+  ],
+  "critical_code_review_comments": [
+    "Apple Pay/Google Pay code is correct (not testable on web): initStripe({merchantIdentifier:'merchant.com.emergent.studentmarketplace.sy9vox'}), initPaymentSheet applePay {merchantCountryCode:'CA'}, googlePay {merchantCountryCode:'CA', currencyCode:'CAD', testEnv}. app.json @stripe/stripe-react-native plugin has the same merchantIdentifier. stripePay.native.ts and stripePay.ts both short-circuit on r.demo.",
+    "is_reviewer() includes admins (admin can open a sample by id) but visible_statuses() does not (admin feed excludes them), which matches the spec.",
+    "The promo report counts paid bookings (PAID_STATES[1:], which excludes 'processing'), while the list row's 'N used' tag uses promo.uses. These two counts can differ.",
+    "routes/bookings.py is 1105 lines; it should be split (above the 700-line guideline)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration20_legal_reviewer_promos_boost.py (new)", "/app/backend/tests/seed_iter20_ui.py (new)", "/app/backend/tests/cleanup_killed_run.py (new one-off cleanup helper)"],
+  "success_rate": {"backend": "15/17 new tests (88%); regression 297/299 (2 failures are the new slots bug)", "frontend": "~80%: settings/legal, admin promos plus report, boost results and the demo pay toast pass; reviewer booking from the listing screen fails"},
+  "seed_data_creation": "Temporary only: TESTUI20 promo, admin-owned listings TEST_it20_ui_listing_* with a paid boost and listing_views, one demo reviewer booking, and seeded promo bookings. All were deleted by id. A first full pytest run was killed by the tool timeout before conftest teardown; its leftovers were removed with tests/cleanup_killed_run.py (ObjectId time after the run started). Final DB: 3 users (admin, reviewer, sample seller), 3 reviewer_demo listings, 0 bookings/promos/boosts/notifications. bank_reminder_sent on the sample seller was unset again.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run the full suite in chunks (4 groups of ~5 files, each under 300s, run in the foreground). A backgrounded run gets killed and leaves fixture data behind; clean it with tests/cleanup_killed_run.py --apply. test_iteration7 test_forgot_password_rate_limit is flaky (rate-limit window) and passes on retry. Avoid 'TEST_' title prefixes for UI listings because the seed sweep hides them. The admin promo UI is on /admin (not Profile). The sample service listing has weekly_availability, so it needs a slot.",
+  "rca_of_issue": "Reviewer can't book samples. (1) The frontend renders Book only for status 'active', and the samples use status 'reviewer_demo'. (2) The seed.py migration added weekly_availability to the sample service, so it requires a slot. /listings/{id}/slots looks up status:'active' only, so it 404s for the reviewer, the slot picker falls back to 'open', and POST /bookings rejects the missing slot. Repro: log in as the reviewer, open 'Calculus I tutoring (sample)': there is no Book button and the screen says 'This listing is no longer available.' curl /api/listings/{sample_id}/slots with the reviewer token returns 404."
+}

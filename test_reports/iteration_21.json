@@ -1,0 +1,49 @@
+{
+  "summary": "Retested the iteration_20 fixes for the App Store reviewer demo. Backend: the new suite test_iteration21_reviewer_demo_fixes.py passed 9/9, and the regression test_iteration20_legal_reviewer_promos_boost.py passed 17/17 (run serially with -n 0). GET /listings/{id}/slots now works for the samples: tutoring returns mode=slots with 60-minute slots, and the rental returns booked_ranges, which include the paid demo range; overlapping dates return 409. Paid demo bookings (via payment-sheet and checkout) have payment_status=paid, status=confirmed, payout_status=none, auto_release_at=None and discount_cents=0. They have no receipt_sent_at, the Sample Seller gets no 'bank details' notification, bank_reminder_sent is unset, and paying again is idempotent. Frontend (390x844): the reviewer login shows Explore with the 3 '(sample)' cards. On the tutoring sample, 'Book now' (listing-book-btn) and 'Make an offer' both show and there is no 'no longer available' note. Picking a slot and sending the request opens the booking page; Pay shows the toast 'Sample booking: no card was charged.', the Pay button disappears, and the timeline shows Paid. The rental sample flow (pick dates, request, pay) works the same way. The admin promo report shows $0.00 for Discount given and Booking value on an unused code (no 'Free'). The legal terms and privacy pages show 'Last updated: November 2026'; the server clock is Nov 2026, so this is consistent. Three issues remain. (1) The checkout sheet still offers a 'First booking discount −$4.95' (Pay $31.10) on a demo booking, but the paid booking is recorded at $36.05 with no discount. (2) Demo bookings have no 'accepted' timeline step, so 'Accepted' shows as not done after 'Paid · held by uRezource', even though nothing is held (payout_status none). (3) Some minor items, listed below. Deprecated packages: none found. SafeAreaView issues: none.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/bookings/{id}/discount", "issue": "For a reviewer_demo booking this still returns the first-booking discount (495 cents, capped). The checkout sheet shows −$4.95 / Pay $31.10, but _demo_paid stores discount 0, so the booking total is $36.05. The sheet doesn't match the result."},
+      {"endpoint": "POST /api/bookings (demo)", "issue": "The demo booking is created with status 'accepted', but the timeline only has [requested, paid]. There is no 'accepted' entry, so the UI timeline shows Accepted as pending."},
+      {"endpoint": "GET /api/listings/{id}/slots", "issue": "It matches status in [active, reviewer_demo] with no viewer check, so anonymous users and non-reviewers get 200 with slot times for hidden sample listings (only times are exposed). Use get_optional_user + visible_statuses."},
+      {"endpoint": "startup (reviewer.py)", "issue": "SAMPLES don't set weekly_availability. The seed backfill (seed.py:46) runs before ensure_reviewer_demo (server.py:22-25), so on a fresh DB the tutoring sample has mode 'open' until the second restart. Set weekly_availability directly in SAMPLES."},
+      {"endpoint": "_mark_paid (demo)", "issue": "The Sample Seller still gets 'Booking paid — funds held'. This is harmless because the account can't log in, but the text is inaccurate."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "booking/[id].tsx checkout sheet", "issue": "The demo booking shows 'First booking discount (max for this booking) −$4.95' and 'Pay $31.10', but the order summary after paying shows Total $36.05.", "testID": "checkout-discount", "priority": "MEDIUM"},
+      {"component": "booking timeline (demo)", "issue": "After paying, the timeline shows 'Paid · held by uRezource' done but 'Accepted' not done. Nothing is held for samples.", "testID": "booking-timeline", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Book sheet / SlotPicker", "issues": ["The default selected day is today even when every slot today has passed (all struck through). It should auto-select the first day that has an open slot."]},
+      {"screen": "Listing detail (tutoring sample)", "issues": ["The availability text says 'Weekdays after 4pm', but the slots are 10:00–18:00 on Mon–Sat (days 0–5). The reviewer will see contradictory info."]},
+      {"screen": "Booking detail (rental)", "issues": ["Dates are shown as raw ISO ('2026-11-20 → 2026-11-23'), while service bookings use a formatted date ('Fri Nov 13 · 11:00 AM')."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration21_reviewer_demo_fixes.py",
+    "/app/backend/tests/test_iteration20_legal_reviewer_promos_boost.py",
+    "/app/test_reports/pytest/iteration21.xml",
+    "/app/test_reports/pytest/iteration21_regress20.xml"
+  ],
+  "action_items": [
+    "MEDIUM: promos.booking_discount / quote_discount: return discount_cents 0 for reviewer_demo bookings, so the checkout sheet total matches what gets recorded.",
+    "LOW: create_booking for demo: add {'step':'accepted'} to the initial timeline, and on booking/[id].tsx don't show 'held by uRezource' when payout_status is 'none'.",
+    "LOW: listing_slots: only include the reviewer_demo status for reviewer/admin viewers (get_optional_user + visible_statuses).",
+    "LOW: reviewer.py: set weekly_availability on the tutoring sample, and make the 'availability' text match it (it currently says 'Weekdays after 4pm').",
+    "LOW: SlotPicker: default to the first day that has an available slot. Rental booking detail: format the dates."
+  ],
+  "critical_code_review_comments": [
+    "pytest.ini forces -n 2 --dist loadscope, but conftest.isolated_fixture_data is a session fixture that inserts fixed-email users, so the 2 xdist workers collide on DuplicateKeyError (maya@urezource.ca). Suites must run with -n 0, or the fixture has to be made worker-aware.",
+    "Tests need env vars exported: EXPO_PUBLIC_BACKEND_URL (frontend/.env) plus MONGO_URL/DB_NAME/REVIEWER_PASSWORD (set -a; source backend/.env)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration21_reviewer_demo_fixes.py"],
+  "success_rate": {"backend": "100% (26/26 incl. iteration20 regression)", "frontend": "100% of requested flows; 2 minor UI inconsistencies"},
+  "seed_data_creation": "None kept. Created and then deleted by id: 2 UI demo bookings plus 2 API demo bookings and their notifications (meta.booking_id), promo TESTIT21, and today's listing_views counters on the sample listings. The DB now holds admin, reviewer, sample seller and the 3 sample listings, with 0 bookings, notifications and promo codes. Sample Seller bank_reminder_sent is still unset.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with '-n 0' (the xdist fixture collision is described above). In the UI, booking from a listing first shows a safety-tips sheet; tap safety-tips-continue. Slot testIDs are slot-YYYY-MM-DDTHH:MM and slot-day-YYYY-MM-DD, and rental days are rental-day-YYYY-MM-DD. Late in the day, today's slots are all in the past, so pick tomorrow. Login returns access_token. Notifications store the booking id at meta.booking_id. The admin promo report is at /admin, promo-report-btn-{CODE}."
+}

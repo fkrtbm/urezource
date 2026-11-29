@@ -135,3 +135,10 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 
 ## iOS build fix (pod install)
 - @stripe/stripe-react-native 0.81 resolves the Stripe iOS SDK via Swift Package Manager, which requires dynamic frameworks; Expo builds pods statically → `pod install` failed on EAS. The official `@stripe/stripe-react-native` config plugin with `disableSPM: true` (app.json plugins) adds `$StripeDisableSPM = true` to the Podfile so Stripe resolves through CocoaPods. Also set ios.infoPlist.ITSAppUsesNonExemptEncryption=false.
+
+## Iteration 20 — Store readiness, wallets, school promos, boost results
+- Public legal pages: GET /api/legal/privacy, /api/legal/terms (HTML, contact fkrtbmbusiness@gmail.com); Settings opens them in the browser and shows the contact email.
+- Reviewer demo (backend/reviewer.py, startup): reviewer@urezource.ca (password in .env REVIEWER_PASSWORD) + Sample Seller with 3 "reviewer_demo" listings visible only to is_reviewer/admin; demo bookings auto-accepted and paid without Stripe.
+- Apple Pay / Google Pay in the payment sheet: Stripe plugin merchantIdentifier merchant.com.emergent.studentmarketplace.sy9vox, enableGooglePay; initStripe merchantIdentifier; sheet applePay/googlePay (testEnv for pk_test). Needs Merchant ID registered in Apple + Stripe Apple Pay certificate. Native build only.
+- Promo codes limited to schools (institution_ids/names; error "only for students at X"); GET /admin/promo-codes/{id}/report (uses, students, discount, booking value, by school, recent). Admin UI: SchoolPicker + PromoReport.
+- Boost results: daily listing views (listing_views, counted on non-owner GET /listings/{id}); GET /listings/{id}/boost-results (views/saves/requests during each boost vs the same span before). My Listings → "Boost results".

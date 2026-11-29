@@ -31,7 +31,8 @@ async def _owned_listing(listing_id: str, user: dict) -> dict:
 async def list_listings(q: str = "", category_slug: str = "", listing_type: str = "",
                         institution_id: str = "", province: str = "", limit: int = 50,
                         viewer: Optional[dict] = Depends(get_optional_user)):
-    query: dict = {"status": "active"}
+    from reviewer import visible_statuses
+    query: dict = {"status": {"$in": visible_statuses(viewer)}}  # App Store reviewer also sees the sample listings
     if viewer:
         hidden = await blocked_ids(viewer["id"])
         if hidden:
@@ -91,8 +92,12 @@ async def my_listings(user: dict = Depends(get_current_user)):
 @router.get("/listings/{listing_id}")
 async def get_listing(listing_id: str, viewer: Optional[dict] = Depends(get_optional_user)):
     doc = await db.listings.find_one({"id": listing_id, "status": {"$ne": "deleted"}}, {"_id": 0})
-    if not doc or (doc.get("status") == "pending_payouts" and (not viewer or (viewer["id"] != doc["provider_id"] and viewer.get("role") != "admin"))):
+    from reviewer import DEMO_STATUS, is_reviewer
+    if not doc or (doc.get("status") == "pending_payouts" and (not viewer or (viewer["id"] != doc["provider_id"] and viewer.get("role") != "admin"))) \
+            or (doc.get("status") == DEMO_STATUS and not is_reviewer(viewer)):
         raise HTTPException(404, "Listing not found")
+    if viewer and viewer["id"] != doc["provider_id"]:  # daily views, for boost results
+        await db.listing_views.update_one({"listing_id": listing_id, "day": now().date().isoformat()}, {"$inc": {"views": 1}}, upsert=True)
     p = await db.users.find_one({"id": doc["provider_id"]}, {"_id": 0, "reply_minutes": 1, "reply_count": 1})
     doc["provider_reply_minutes"] = p.get("reply_minutes") if p and (p.get("reply_count") or 0) >= 3 else None
     return doc

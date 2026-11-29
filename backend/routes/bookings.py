@@ -131,6 +131,8 @@ async def _mark_paid(bid: str, by: Optional[str], extra: Optional[dict] = None) 
     await consume_hold(b)
     await _notify(b["provider_id"], "Booking paid — funds held",
                   f"{b['customer_name']} paid for \"{b['listing_title']}\". uRezource holds the money until it's complete.", bid)
+    if b.get("reviewer_demo"):
+        return b  # sample booking: no payout reminder, no receipt
     provider = await db.users.find_one({"id": b["provider_id"]}) or {}
     if STRIPE_CONFIGURED and not _payout_ready(provider) and not provider.get("bank_reminder_sent"):
         await db.users.update_one({"id": provider.get("id")}, {"$set": {"bank_reminder_sent": True}})
@@ -370,7 +372,7 @@ def _slots_for_day(av: dict, day: datetime) -> list[str]:
 
 @router.get("/listings/{listing_id}/slots")
 async def listing_slots(listing_id: str, days: int = 14):
-    listing = await db.listings.find_one({"id": listing_id, "status": "active"})
+    listing = await db.listings.find_one({"id": listing_id, "status": {"$in": ["active", "reviewer_demo"]}})  # times only
     if not listing:
         raise HTTPException(404, "Listing not found")
     av = listing.get("weekly_availability")
@@ -395,9 +397,11 @@ async def listing_slots(listing_id: str, days: int = 14):
 # ---------------------------------------------------------------- lifecycle
 @router.post("/bookings")
 async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)):
-    listing = await db.listings.find_one({"id": body.listing_id, "status": "active"})
+    from reviewer import DEMO_STATUS
+    listing = await db.listings.find_one({"id": body.listing_id, "status": {"$in": ["active", DEMO_STATUS] if user.get("is_reviewer") else ["active"]}})
     if not listing:
         raise HTTPException(404, "Listing not found")
+    demo = listing["status"] == DEMO_STATUS  # App Store reviewer sample: never charged
     if listing["provider_id"] == user["id"]:
         raise HTTPException(400, "Cannot book your own listing")
     if await is_blocked_between(user["id"], listing["provider_id"]):
@@ -447,7 +451,7 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
     else:
         extra = {"scheduled_at": body.scheduled_at}
 
-    if STRIPE_CONFIGURED and amount > 0 and not _payout_ready(provider):
+    if STRIPE_CONFIGURED and amount > 0 and not demo and not _payout_ready(provider):
         raise HTTPException(409, "This seller is still finishing their payout setup. Please try again soon.")
     fee_fields = fees.v4_fees(amount, listing.get("listing_type"), fees.is_pro(provider))  # locked on the booking
     bid = make_id()
@@ -456,8 +460,8 @@ async def create_booking(body: BookingIn, user: dict = Depends(get_current_user)
         "listing_type": listing.get("listing_type"), "institution_id": listing.get("institution_id"),
         "customer_id": user["id"], "customer_name": user["display_name"],
         "provider_id": listing["provider_id"], "provider_name": listing["provider_name"],
-        "amount_cents": amount, **fee_fields, "tip_cents": 0, "currency": listing["currency"],
-        "status": "pending", "payment_status": "unpaid", "payout_status": "none",
+        "amount_cents": amount, **fee_fields, "tip_cents": 0, "reviewer_demo": demo, "currency": listing["currency"],
+        "status": "accepted" if demo else "pending", "payment_status": "unpaid", "payout_status": "none",
         "notes": body.notes or "", "created_at": now(), **extra, **pkg_extra,
         "timeline": [{"step": "requested", "at": now(), "by": user["id"]}],
     }
@@ -918,9 +922,22 @@ def _destination(booking: dict, provider: dict, q: dict) -> dict:
     return {"transfer_data": {"destination": provider["stripe_account_id"]}, "application_fee_amount": q["application_fee_cents"]}
 
 
+async def _demo_paid(booking_id: str, user: dict) -> Optional[dict]:
+    """Reviewer sample bookings: mark paid without a card so the whole flow can be reviewed."""
+    b = await db.bookings.find_one({"id": booking_id, "customer_id": user["id"], "reviewer_demo": True})
+    if not b:
+        return None
+    if await db.bookings.find_one_and_update({"id": booking_id, "payment_status": "unpaid"}, {"$set": {"payment_status": "processing"}}):
+        await _mark_paid(booking_id, user["id"], {"tip_cents": 0, "payout_status": "none", "auto_release_at": None,
+                                                  "discount_cents": 0, "discount_source": None})
+    return {"demo": True, "message": "Sample booking: marked paid, no card charged."}
+
+
 @router.post("/bookings/{booking_id}/payment-sheet")
 async def create_payment_sheet(booking_id: str, body: PayIn = PayIn(), user: dict = Depends(get_current_user)):
     """In-app payment (Stripe payment sheet): a PaymentIntent the app confirms natively."""
+    if demo := await _demo_paid(booking_id, user):
+        return demo
     booking, disc, q, provider = await _prepare_payment(booking_id, body, user)
     tip = _clean_tip(body.tip_cents)
     total = q["total_cents"] if q else _total({**booking, "discount_cents": disc["discount_cents"], "tip_cents": tip})
@@ -940,6 +957,8 @@ async def create_payment_sheet(booking_id: str, body: PayIn = PayIn(), user: dic
 @router.post("/bookings/{booking_id}/checkout")
 async def create_stripe_checkout(booking_id: str, body: PayIn = PayIn(), user: dict = Depends(get_current_user)):
     """Hosted Stripe page (used on web). Same destination-charge split as the in-app sheet."""
+    if demo := await _demo_paid(booking_id, user):
+        return demo
     booking, disc, q, provider = await _prepare_payment(booking_id, body, user)
     tip = _clean_tip(body.tip_cents)
     amount, cur = int(booking["amount_cents"]), booking.get("currency", "cad")

@@ -28,6 +28,7 @@ PAID_STATES = ["processing", "paid", "partially_refunded", "refunded"]
 
 
 class PromoLimits(BaseModel):
+    institution_ids: list[str] = []  # empty = every school
     expires_on: Optional[date] = None
     max_uses: Optional[int] = None
     once_per_user: bool = False
@@ -46,7 +47,19 @@ class PromoPatch(BaseModel):
     max_uses: Optional[int] = None
     once_per_user: Optional[bool] = None
     min_amount_cents: Optional[int] = None
+    institution_ids: Optional[list[str]] = None
     clear: list[Literal["expires_on", "max_uses", "min_amount_cents"]] = []
+
+
+async def _schools(ids: Optional[list[str]]) -> Optional[dict]:
+    if ids is None:
+        return None
+    ids = list(dict.fromkeys(i for i in ids if i))[:20]
+    rows = await db.institutions.find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(20)
+    if len(rows) != len(ids):
+        raise HTTPException(400, "Pick schools from the list")
+    names = {r["id"]: r["name"] for r in rows}
+    return {"institution_ids": ids, "institution_names": [names[i] for i in ids]}
 
 
 def _check_limits(d: dict) -> dict:
@@ -98,6 +111,9 @@ async def _promo_problem(p: dict, b: dict, user: dict) -> Optional[str]:
         return "That promo code isn't valid"
     if p.get("expires_on") and _today() > p["expires_on"]:
         return "This code has expired"
+    if p.get("institution_ids") and user.get("institution_id") not in p["institution_ids"]:
+        names = p.get("institution_names") or []
+        return f"This code is only for students at {names[0] if len(names) == 1 else 'selected schools'}"
     if p.get("min_amount_cents") and int(b["amount_cents"]) < int(p["min_amount_cents"]):
         return f"This code needs a booking of ${int(p['min_amount_cents']) / 100:,.2f} or more"
     if p.get("once_per_user"):
@@ -122,6 +138,8 @@ async def _first_eligible(b: dict, user: dict) -> bool:
 async def quote_discount(b: dict, user: dict, code: Optional[str]) -> dict:
     """Best single discount for this booking (promo code vs first booking — they don't stack)."""
     await _release_expired_holds()
+    if b.get("reviewer_demo"):  # App Store sample bookings are never charged, so no discount either
+        return {"discount_cents": 0, "source": None, "label": "", "code": None, "promo": None, "capped": False, "first_booking": False}
     price = int(b["amount_cents"])
     cap = fees.discount_cap(b)
     options = []
@@ -233,6 +251,7 @@ async def create_promo(body: PromoIn, admin: dict = Depends(require_admin)):
     if body.kind == "fixed" and not 1 <= body.value <= 100_000:
         raise HTTPException(400, "Amount off must be between $0.01 and $1,000")
     limits = _check_limits(body.model_dump())
+    limits.update(await _schools(body.institution_ids) or {})
     doc = {"id": make_id(), "code": code, "kind": body.kind, "value": body.value, "active": True, "uses": 0, "held": 0,
            "once_per_user": False, **limits, "created_at": now(), "created_by": admin["id"]}
     try:
@@ -245,6 +264,7 @@ async def create_promo(body: PromoIn, admin: dict = Depends(require_admin)):
 @router.patch("/admin/promo-codes/{promo_id}")
 async def update_promo(promo_id: str, body: PromoPatch, admin: dict = Depends(require_admin)):
     sets = _check_limits(body.model_dump(exclude_unset=True))
+    sets.update(await _schools(body.institution_ids) or {})
     if body.active is not None:
         sets["active"] = body.active
     upd: dict = {}
@@ -258,3 +278,36 @@ async def update_promo(promo_id: str, body: PromoPatch, admin: dict = Depends(re
     if not res:
         raise HTTPException(404, "Promo code not found")
     return await _admin_view(res)
+
+
+@router.get("/admin/promo-codes/{promo_id}/report")
+async def promo_report(promo_id: str, admin: dict = Depends(require_admin)):
+    """How a code performed: uses, students, discount given, booking value, by school, recent redemptions."""
+    p = await db.promo_codes.find_one({"id": promo_id}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Promo code not found")
+    rows = await db.bookings.find({"promo_code_id": promo_id, "payment_status": {"$in": PAID_STATES[1:]}},
+                                  {"_id": 0, "id": 1, "customer_id": 1, "listing_title": 1, "amount_cents": 1, "discount_cents": 1,
+                                   "refunded_cents": 1, "paid_at": 1, "created_at": 1}).sort("paid_at", -1).to_list(5000)
+    users = {u["id"]: u for u in await db.users.find({"id": {"$in": list({r["customer_id"] for r in rows})}},
+                                                     {"_id": 0, "id": 1, "institution_name": 1}).to_list(5000)}
+    by_school: dict = {}
+    for r in rows:
+        school = users.get(r["customer_id"], {}).get("institution_name") or "Unknown school"
+        s = by_school.setdefault(school, {"school": school, "uses": 0, "discount_cents": 0, "booking_cents": 0})
+        s["uses"] += 1
+        s["discount_cents"] += int(r.get("discount_cents") or 0)
+        s["booking_cents"] += int(r["amount_cents"])
+    total_disc = sum(int(r.get("discount_cents") or 0) for r in rows)
+    total_value = sum(int(r["amount_cents"]) for r in rows)
+    return {
+        "promo": await _admin_view(p),
+        "uses": len(rows), "students": len({r["customer_id"] for r in rows}),
+        "discount_cents": total_disc, "booking_cents": total_value,
+        "avg_booking_cents": total_value // len(rows) if rows else 0,
+        "refunded_uses": sum(1 for r in rows if int(r.get("refunded_cents") or 0) > 0),
+        "by_school": sorted(by_school.values(), key=lambda x: -x["uses"]),
+        "recent": [{"booking_id": r["id"], "listing_title": r["listing_title"], "discount_cents": int(r.get("discount_cents") or 0),
+                    "amount_cents": int(r["amount_cents"]), "paid_at": r.get("paid_at"),
+                    "school": users.get(r["customer_id"], {}).get("institution_name")} for r in rows[:20]],
+    }

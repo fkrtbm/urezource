@@ -216,6 +216,40 @@ async def sync_boost(boost_id: str, user: dict = Depends(get_current_user)):
     return {"status": (await db.boosts.find_one({"id": boost_id}))["status"], "boosted_until": listing.get("boosted_until")}
 
 
+async def _window_stats(listing_id: str, start: datetime, end: datetime) -> dict:
+    days = []
+    d = start.date()
+    while d <= end.date():
+        days.append(d.isoformat())
+        d += timedelta(days=1)
+    views = 0
+    async for v in db.listing_views.find({"listing_id": listing_id, "day": {"$in": days}}):
+        views += int(v.get("views", 0))
+    rng = {"$gte": start, "$lt": end}
+    return {"views": views,
+            "saves": await db.favorites.count_documents({"listing_id": listing_id, "created_at": rng}),
+            "requests": await db.bookings.count_documents({"listing_id": listing_id, "created_at": rng}),
+            "paid": await db.bookings.count_documents({"listing_id": listing_id, "created_at": rng, "payment_status": {"$in": ["paid", "partially_refunded"]}})}
+
+
+@router.get("/listings/{listing_id}/boost-results")
+async def boost_results(listing_id: str, user: dict = Depends(get_current_user)):
+    """For each paid boost: views, saves and booking requests during the boost vs the same number of days before it."""
+    if not await db.listings.find_one({"id": listing_id, "provider_id": user["id"]}):
+        raise HTTPException(404, "Listing not found")
+    boosts = await db.boosts.find({"listing_id": listing_id, "status": "paid"}, {"_id": 0}).sort("paid_at", -1).to_list(10)
+    out = []
+    for b in boosts:
+        start = as_utc(b["paid_at"])
+        end_full = as_utc(b.get("boosted_until")) if b.get("boosted_until") else start + timedelta(days=BOOST_DAYS)
+        end = min(end_full, now())
+        span = max(end - start, timedelta(hours=1))
+        during, before = await _window_stats(listing_id, start, end), await _window_stats(listing_id, start - span, start)
+        out.append({"id": b["id"], "started_at": start, "ends_at": end_full, "active": end_full > now(),
+                    "days": round(span.total_seconds() / 86400, 1), "during": during, "before": before})
+    return {"listing_id": listing_id, "boosts": out}
+
+
 # ---------------------------------------------------------------- return page + webhook
 @router.get("/billing/return")
 async def billing_return(session_id: str = ""):

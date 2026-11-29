@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="17" time="7.480" timestamp="2026-11-12T22:14:16.290800+00:00" hostname="agent-env-69380898-736f-40d0-b5ed-35da0ac1f3a8"><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestLegal" name="test_public_html[privacy]" time="0.995" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestLegal" name="test_public_html[terms]" time="0.138" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestLegal" name="test_contact" time="0.136" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_three_samples_seeded" time="0.003" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_feed_visibility" time="1.417" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_detail_visibility" time="0.571" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_normal_user_cannot_book" time="0.158" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_reviewer_book_and_pay[service-payment-sheet]" time="0.128"><failure message="AssertionError: reviewer can't load slots for sample service: 404 {&quot;detail&quot;:&quot;Listing not found&quot;}&#10;assert 404 == 200&#10; +  where 404 = &lt;Response [404]&gt;.status_code">self = &lt;test_iteration20_legal_reviewer_promos_boost.TestReviewer object at 0xfa0d7e18d790&gt;
+tok = {'rev': {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxNjhhYWY3YS0zNjVmLTQ3NGQtOGE5OS1jNDV...Y2UtYXBpIiwiaWF0IjoxNzk0NTIxNjU4LCJleHAiOjE3OTUxMjY0NTgsInZlciI6MH0.xGq-c98RBYWpGAUgn6gV02-xOinXFqM9097jtUG08_I'}, ...}
+samples = [{'id': 'eeadffff-77bb-4f43-a56f-ed577f5ea087', 'provider_id': '531860a4-ac9e-45d5-aaa9-60fd21e964d3', 'provider_name'...rovider_id': '531860a4-ac9e-45d5-aaa9-60fd21e964d3', 'provider_name': 'Sample Seller', 'provider_verified': True, ...}]
+ltype = 'service', pay = 'payment-sheet'
+
+    @pytest.mark.parametrize("ltype,pay", [("service", "payment-sheet"), ("rental", "checkout"), ("guide", "payment-sheet")])
+    def test_reviewer_book_and_pay(self, tok, samples, ltype, pay):
+        s = next(x for x in samples if x["listing_type"] == ltype)
+        body = {"listing_id": s["id"]}
+        if ltype == "service" and (s.get("weekly_availability") or {}).get("days"):
+            # the slots endpoint must work for the reviewer (the app's slot picker uses it)
+            sl = requests.get(f"{API}/listings/{s['id']}/slots", headers=tok["rev"], timeout=30)
+&gt;           assert sl.status_code == 200, f"reviewer can't load slots for sample service: {sl.status_code} {sl.text}"
+E           AssertionError: reviewer can't load slots for sample service: 404 {"detail":"Listing not found"}
+E           assert 404 == 200
+E            +  where 404 = &lt;Response [404]&gt;.status_code
+
+tests/test_iteration20_legal_reviewer_promos_boost.py:103: AssertionError</failure></testcase><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_reviewer_book_and_pay[rental-checkout]" time="0.134"><failure message="AssertionError: assert 404 == 200&#10; +  where 404 = &lt;Response [404]&gt;.status_code&#10; +    where &lt;Response [404]&gt; = &lt;function get at 0xfa0d7e26fa60&gt;('https://student-marketplace-81.preview.emergentagent.com/api/listings/20388e0d-487b-40ee-93fc-74f9a649b78f/slots', headers={'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxNjhhYWY3YS0zNjVmLTQ3NGQtOGE5OS1jNDVhYmM2ZjV...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTIxNjU3LCJleHAiOjE3OTUxMjY0NTcsInZlciI6MH0.d0LfH9d4WdmNJIRRhtXa16jylUaK5VEYN0b943WiB2A'}, timeout=30)&#10; +      where &lt;function get at 0xfa0d7e26fa60&gt; = requests.get">self = &lt;test_iteration20_legal_reviewer_promos_boost.TestReviewer object at 0xfa0d7e18de10&gt;
+tok = {'rev': {'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxNjhhYWY3YS0zNjVmLTQ3NGQtOGE5OS1jNDV...Y2UtYXBpIiwiaWF0IjoxNzk0NTIxNjU4LCJleHAiOjE3OTUxMjY0NTgsInZlciI6MH0.xGq-c98RBYWpGAUgn6gV02-xOinXFqM9097jtUG08_I'}, ...}
+samples = [{'id': 'eeadffff-77bb-4f43-a56f-ed577f5ea087', 'provider_id': '531860a4-ac9e-45d5-aaa9-60fd21e964d3', 'provider_name'...rovider_id': '531860a4-ac9e-45d5-aaa9-60fd21e964d3', 'provider_name': 'Sample Seller', 'provider_verified': True, ...}]
+ltype = 'rental', pay = 'checkout'
+
+    @pytest.mark.parametrize("ltype,pay", [("service", "payment-sheet"), ("rental", "checkout"), ("guide", "payment-sheet")])
+    def test_reviewer_book_and_pay(self, tok, samples, ltype, pay):
+        s = next(x for x in samples if x["listing_type"] == ltype)
+        body = {"listing_id": s["id"]}
+        if ltype == "service" and (s.get("weekly_availability") or {}).get("days"):
+            # the slots endpoint must work for the reviewer (the app's slot picker uses it)
+            sl = requests.get(f"{API}/listings/{s['id']}/slots", headers=tok["rev"], timeout=30)
+            assert sl.status_code == 200, f"reviewer can't load slots for sample service: {sl.status_code} {sl.text}"
+            free = [x["at"] for d in sl.json()["days"] for x in d["slots"] if x["available"]]
+            body["scheduled_at"] = free[-1]
+        if ltype == "rental":
+&gt;           assert requests.get(f"{API}/listings/{s['id']}/slots", headers=tok["rev"], timeout=30).status_code == 200
+E           AssertionError: assert 404 == 200
+E            +  where 404 = &lt;Response [404]&gt;.status_code
+E            +    where &lt;Response [404]&gt; = &lt;function get at 0xfa0d7e26fa60&gt;('https://student-marketplace-81.preview.emergentagent.com/api/listings/20388e0d-487b-40ee-93fc-74f9a649b78f/slots', headers={'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxNjhhYWY3YS0zNjVmLTQ3NGQtOGE5OS1jNDVhYmM2ZjV...V6b3VyY2UtYXBpIiwiaWF0IjoxNzk0NTIxNjU3LCJleHAiOjE3OTUxMjY0NTcsInZlciI6MH0.d0LfH9d4WdmNJIRRhtXa16jylUaK5VEYN0b943WiB2A'}, timeout=30)
+E            +      where &lt;function get at 0xfa0d7e26fa60&gt; = requests.get
+
+tests/test_iteration20_legal_reviewer_promos_boost.py:107: AssertionError</failure></testcase><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_reviewer_book_and_pay[guide-payment-sheet]" time="0.502" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_reviewer_book_without_slots_endpoint[service]" time="0.329" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestReviewer" name="test_reviewer_book_without_slots_endpoint[rental]" time="0.334" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestSchoolPromos" name="test_invalid_school_400" time="0.156" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestSchoolPromos" name="test_non_admin_403" time="0.302" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestSchoolPromos" name="test_school_only_code_flow" time="0.685" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestSchoolPromos" name="test_report_math" time="0.556" /><testcase classname="tests.test_iteration20_legal_reviewer_promos_boost.TestBoostResults" name="test_views_and_boost_results" time="0.805" /></testsuite></testsuites>

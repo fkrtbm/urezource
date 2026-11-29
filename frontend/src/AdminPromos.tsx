@@ -5,6 +5,8 @@ import { Button, Card, Chip } from "./ui";
 import { api } from "./api";
 import { toast } from "./toast";
 import { money } from "./booking-ui";
+import { SchoolPicker, School } from "./SchoolPicker";
+import { PromoReport } from "./PromoReport";
 
 const EMPTY = { code: "", kind: "percent" as "percent" | "fixed", value: "", expires: "", maxUses: "", minAmount: "", once: false };
 const STATUS: Record<string, { label: string; color: () => string }> = {
@@ -24,6 +26,8 @@ export function AdminPromos() {
   const [f, setF] = useState(EMPTY);
   const [editing, setEditing] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [schools, setSchools] = useState<School[]>([]);
+  const [report, setReport] = useState<string | null>(null);
   const load = useCallback(() => api("/admin/promo-codes").then(setRows).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
   const set = (k: keyof typeof EMPTY) => (v: any) => setF((p) => ({ ...p, [k]: v }));
@@ -44,23 +48,24 @@ export function AdminPromos() {
       const l = limits();
       if (editing) {
         const clear = (["expires_on", "max_uses", "min_amount_cents"] as const).filter((k) => l[k] === null);
-        const body: any = { once_per_user: l.once_per_user, clear };
+        const body: any = { once_per_user: l.once_per_user, clear, institution_ids: schools.map((x) => x.id) };
         (["expires_on", "max_uses", "min_amount_cents"] as const).forEach((k) => { if (l[k] !== null) body[k] = l[k]; });
         await api(`/admin/promo-codes/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
         toast.success("Limits saved");
       } else {
         const n = parseFloat(f.value);
         if (!f.code.trim() || !n) throw new Error("Enter a code and an amount");
-        const body: any = { code: f.code.trim(), kind: f.kind, value: f.kind === "percent" ? Math.round(n) : Math.round(n * 100), once_per_user: l.once_per_user };
+        const body: any = { code: f.code.trim(), kind: f.kind, value: f.kind === "percent" ? Math.round(n) : Math.round(n * 100), once_per_user: l.once_per_user, institution_ids: schools.map((x) => x.id) };
         (["expires_on", "max_uses", "min_amount_cents"] as const).forEach((k) => { if (l[k] !== null) body[k] = l[k]; });
         await api("/admin/promo-codes", { method: "POST", body: JSON.stringify(body) });
         toast.success("Promo code created");
       }
-      setF(EMPTY); setEditing(null); load();
+      setF(EMPTY); setEditing(null); setSchools([]); load();
     } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
   };
   const edit = (p: any) => {
     setEditing(p);
+    setSchools((p.institution_ids || []).map((id: string, i: number) => ({ id, name: (p.institution_names || [])[i] || "School" })));
     setF({ code: p.code, kind: p.kind, value: p.kind === "percent" ? String(p.value) : (p.value / 100).toFixed(2), expires: p.expires_on || "",
       maxUses: p.max_uses ? String(p.max_uses) : "", minAmount: p.min_amount_cents ? (p.min_amount_cents / 100).toFixed(2) : "", once: !!p.once_per_user });
   };
@@ -101,8 +106,9 @@ export function AdminPromos() {
           </Pressable>
         </View>
       </View>
+      <SchoolPicker value={schools} onChange={setSchools} />
       <View style={styles.row}>
-        {editing ? <Button title="Cancel" variant="outline" onPress={() => { setEditing(null); setF(EMPTY); }} style={{ flex: 1 }} testID="promo-edit-cancel" /> : null}
+        {editing ? <Button title="Cancel" variant="outline" onPress={() => { setEditing(null); setF(EMPTY); setSchools([]); }} style={{ flex: 1 }} testID="promo-edit-cancel" /> : null}
         <Button title={editing ? "Save limits" : "Create code"} onPress={save} loading={busy} style={{ flex: 1 }} testID="promo-create" />
       </View>
       {rows.map((p) => {
@@ -118,7 +124,12 @@ export function AdminPromos() {
                 {p.expires_on ? <Tag label={`Expires ${fmtDate(p.expires_on)}`} /> : null}
                 {p.once_per_user ? <Tag label="1 per student" /> : null}
                 {p.min_amount_cents ? <Tag label={`Min ${money(p.min_amount_cents)}`} /> : null}
+                {p.institution_names?.length ? <Tag label={`Only ${p.institution_names.join(", ")}`} testID={`promo-schools-${p.code}`} /> : null}
               </View>
+              <Pressable onPress={() => setReport(report === p.id ? null : p.id)} style={styles.reportLink} testID={`promo-report-btn-${p.code}`}>
+                <Text style={styles.reportText}>{report === p.id ? "Hide report" : "View report"}</Text>
+              </Pressable>
+              {report === p.id ? <PromoReport promoId={p.id} /> : null}
             </View>
             <View style={{ gap: 6 }}>
               <Pressable onPress={() => edit(p)} style={styles.toggle} testID={`promo-edit-${p.code}`}><Text style={styles.toggleText}>Edit</Text></Pressable>
@@ -152,5 +163,7 @@ const styles = themed(() => ({
   tagText: { fontSize: 11, fontWeight: "600", color: theme.colors.onSurfaceSecondary },
   toggle: { minHeight: 44, minWidth: 88, paddingHorizontal: theme.spacing.sm, alignItems: "center", justifyContent: "center", borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceTertiary, borderWidth: 1, borderColor: theme.colors.border },
   toggleText: { fontWeight: "700", color: theme.colors.onSurface },
+  reportLink: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  reportText: { fontWeight: "700", color: theme.colors.brandPrimary, textDecorationLine: "underline" },
   onceBtn: { minHeight: 48, paddingHorizontal: theme.spacing.md, alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceTertiary },
 }));

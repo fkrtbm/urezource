@@ -11,6 +11,7 @@ import { api } from "@/src/api";
 import { fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
 import { payInApp } from "@/src/stripePay";
+import { BoostResults } from "@/src/BoostResults";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(0)}`;
 
@@ -28,6 +29,7 @@ export default function MyListings() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [results, setResults] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try { setItems(await api("/my/listings")); }
@@ -115,6 +117,13 @@ export default function MyListings() {
                     <Text style={styles.heldNote}>Only you can see this. It goes live once you add your bank details in Profile → Get paid.</Text>
                   </Pressable>
                 )}
+                {(item.status === "active" || item.boosted_until) && (
+                  <Pressable onPress={() => setResults(results === item.id ? null : item.id)} style={styles.resultsBtn} testID={`boost-results-btn-${item.id}`}>
+                    <Ionicons name="stats-chart" size={14} color={theme.colors.onSurface} />
+                    <Text style={styles.resultsText}>{results === item.id ? "Hide boost results" : "Boost results"}</Text>
+                  </Pressable>
+                )}
+                {results === item.id ? <BoostResults listingId={item.id} /> : null}
                 {item.status === "active" && (
                   <Pressable onPress={() => boost(item)} disabled={busy === item.id} style={styles.boostBtn} testID={`boost-${item.id}`}>
                     <Ionicons name="flash" size={16} color={theme.colors.brandSecondary} />
@@ -158,6 +167,8 @@ const styles = themed(() => ({
   meta: { fontSize: 12, color: theme.colors.onSurfaceSecondary },
   status: { fontSize: 12, fontWeight: "700" },
   heldNote: { fontSize: 12, color: theme.colors.brandSecondary, lineHeight: 17 },
+  resultsBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: "flex-start" },
+  resultsText: { fontSize: 13, fontWeight: "700", color: theme.colors.onSurface, textDecorationLine: "underline" },
   boostBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: theme.spacing.md, borderRadius: theme.radius.pill, borderWidth: 1, borderColor: theme.colors.brandSecondary },
   boostText: { fontSize: 13, fontWeight: "700", color: theme.colors.onSurface, flex: 1 },
   actions: { flexDirection: "row", gap: theme.spacing.sm, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.md },

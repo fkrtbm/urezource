@@ -134,6 +134,7 @@ export default function ListingDetail() {
   const pkg = (listing.packages || []).find((p: any) => p.tier === tier);
   const basePrice = pkg ? pkg.price_cents : listing.price_cents;
   const bf = buyerFees(bookOffer ? bookOffer.accepted_cents : basePrice, listing.listing_type);
+  const live = listing.status === "active" || listing.status === "reviewer_demo"; // reviewer sample listings are bookable
   const total = bf.total; // price + 3% service fee (+ $1.50 protection on rentals)
   const questions: string[] = (listing.questions || []).filter((q: string) => q.trim());
   const isOwner = uid === listing.provider_id;
@@ -172,7 +173,7 @@ export default function ListingDetail() {
             )}
           </View>
 
-          {listing.status !== "active" && (
+          {!live && (
             <View style={styles.statusNote} testID="listing-status-note">
               <Ionicons name="information-circle" size={16} color={theme.colors.warning} />
               <Text style={{ color: theme.colors.warning, fontWeight: "600", fontSize: 13, flex: 1 }}>
@@ -218,7 +219,7 @@ export default function ListingDetail() {
           {!isOwner && offers.filter((o) => ["pending", "accepted"].includes(o.status)).map((o) => (
             <OfferCard key={o.id} o={o} uid={uid} onChange={loadOffers} onBook={(of) => { setBookOffer(of); onBook(); }} />
           ))}
-          {!isOwner && listing.status === "active" && listing.price_cents > 0 && !offers.some((o) => ["pending", "accepted"].includes(o.status)) && (
+          {!isOwner && live && listing.price_cents > 0 && !offers.some((o) => ["pending", "accepted"].includes(o.status)) && (
             <Pressable onPress={() => setOfferOpen(true)} style={styles.offerRow} testID="make-offer-btn">
               <Ionicons name="pricetag" size={18} color={theme.colors.brandPrimary} />
               <Text style={styles.offerText}>Make an offer</Text>
@@ -249,7 +250,7 @@ export default function ListingDetail() {
         ) : (
           <>
             <Button title="Message" variant="outline" onPress={onMessage} testID="listing-message-btn" style={{ flex: 1 }} />
-            {listing.status === "active" && <Button title={listing.price_cents === 0 ? "Get it" : "Book now"} onPress={onBook} loading={booking} testID="listing-book-btn" style={{ flex: 1 }} />}
+            {live && <Button title={listing.price_cents === 0 ? "Get it" : "Book now"} onPress={onBook} loading={booking} testID="listing-book-btn" style={{ flex: 1 }} />}
           </>
         )}
       </View>
