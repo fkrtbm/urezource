@@ -529,6 +529,24 @@ async def list_bookings(role: str = "customer", user: dict = Depends(get_current
     return await db.bookings.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
 
 
+@router.get("/rebook-suggestions")
+async def rebook_suggestions(user: dict = Depends(get_current_user)):
+    """Sellers this student has completed a booking with, newest first, with the listing they booked (if still live)."""
+    from trust import blocked_ids
+    hidden = await blocked_ids(user["id"])
+    rows = await db.bookings.find({"customer_id": user["id"], "status": "completed"},
+                                  {"_id": 0, "provider_id": 1, "provider_name": 1, "listing_id": 1}).sort("created_at", -1).to_list(100)
+    picks: dict[str, dict] = {}
+    for r in rows:
+        if r["provider_id"] not in hidden:
+            picks.setdefault(r["provider_id"], r)
+    live = {x["id"]: x async for x in db.listings.find(
+        {"id": {"$in": [p["listing_id"] for p in picks.values()]}, "status": "active"},
+        {"_id": 0, "id": 1, "title": 1, "price_cents": 1, "currency": 1, "photos": 1, "listing_type": 1})}
+    return [{"provider_id": p["provider_id"], "provider_name": p["provider_name"], **live[p["listing_id"]]}
+            for p in picks.values() if p["listing_id"] in live][:10]
+
+
 @router.get("/bookings/{booking_id}")
 async def get_booking(booking_id: str, user: dict = Depends(get_current_user)):
     b = strip_id(await _booking_for(booking_id, user))
@@ -539,6 +557,9 @@ async def get_booking(booking_id: str, user: dict = Depends(get_current_user)):
     b["hold_days"] = HOLD_DAYS
     if fees.is_split(b) and (user["id"] == b["provider_id"] or b.get("fee_model") == "v4"):
         b["breakdown"] = fees.booking_breakdown(b)
+    listing = await db.listings.find_one({"id": b["listing_id"]}, {"_id": 0, "location": 1, "weekly_availability": 1}) or {}
+    b["listing_location"] = listing.get("location")  # for "Add to calendar"
+    b["slot_minutes"] = (listing.get("weekly_availability") or {}).get("slot_minutes") or 60
     if b.get("dispute_id"):
         d = await db.disputes.find_one({"id": b["dispute_id"]}, {"_id": 0, "photos": 1})
         b["dispute_photo_urls"] = [private_file_url(p) for p in (d or {}).get("photos", [])]
@@ -701,12 +722,14 @@ async def add_tip(booking_id: str, body: TipIn, user: dict = Depends(get_current
             dest = {"transfer_data": {"destination": provider.get("stripe_account_id")}}
         try:
             if body.mode == "sheet":  # in-app payment sheet (card, Apple Pay, Google Pay)
+                from routes.billing import sheet_customer
+                cust, extra = await sheet_customer(user)
                 pi = await run_in_threadpool(lambda: stripe.PaymentIntent.create(
                     amount=tip, currency=b.get("currency", "cad"), automatic_payment_methods={"enabled": True},
                     description=f"Tip — {b['listing_title']}"[:250], transfer_group=f"BOOKING_{booking_id}",
-                    metadata={"booking_id": booking_id, "kind": "tip_sheet", "tip_cents": str(tip)}, **dest))
+                    metadata={"booking_id": booking_id, "kind": "tip_sheet", "tip_cents": str(tip)}, **dest, **cust))
                 await db.bookings.update_one({"id": booking_id}, {"$push": {"stripe_tip_pi_ids": pi.id}})
-                return {"client_secret": pi.client_secret, "payment_intent_id": pi.id}
+                return {"client_secret": pi.client_secret, "payment_intent_id": pi.id, **extra}
         except stripe.error.StripeError as e:
             logger.warning(f"tip payment failed for {booking_id}: {e}")
             raise HTTPException(409, "Couldn't start the tip payment. Please try again.")
@@ -995,16 +1018,18 @@ async def create_payment_sheet(booking_id: str, body: PayIn = PayIn(), user: dic
     tip = _clean_tip(body.tip_cents)
     total = q["total_cents"] if q else _total({**booking, "discount_cents": disc["discount_cents"], "tip_cents": tip})
     meta = {"booking_id": booking_id, "kind": "booking", "tip_cents": str(tip), "discount_cents": str(disc["discount_cents"])}
+    from routes.billing import sheet_customer
+    cust, extra = await sheet_customer(user)
     try:
         pi = await run_in_threadpool(lambda: stripe.PaymentIntent.create(
             amount=total, currency=booking.get("currency", "cad"), automatic_payment_methods={"enabled": True},
             description=f"uRezource — {booking['listing_title']}"[:250], metadata=meta,
-            transfer_group=f"BOOKING_{booking_id}", **_destination(booking, provider, q),
+            transfer_group=f"BOOKING_{booking_id}", **_destination(booking, provider, q), **cust,
         ))
     except stripe.error.StripeError as e:
         await _payment_failed(booking_id, e)
     await db.bookings.update_one({"id": booking_id}, {"$set": {"stripe_pending_pi": pi.id, "stripe_checkout_session_id": None}})
-    return {"client_secret": pi.client_secret, "payment_intent_id": pi.id, "total_cents": total, "quote": q}
+    return {"client_secret": pi.client_secret, "payment_intent_id": pi.id, "total_cents": total, "quote": q, **extra}
 
 
 @router.post("/bookings/{booking_id}/checkout")
@@ -1027,9 +1052,11 @@ async def create_stripe_checkout(booking_id: str, body: PayIn = PayIn(), user: d
         items = [{"price_data": {"currency": cur, "product_data": {"name": name[:250]}, "unit_amount": amount + fee - disc["discount_cents"]}, "quantity": 1}]
     if tip:
         items.append({"price_data": {"currency": cur, "product_data": {"name": "Tip (100% to provider)"}, "unit_amount": tip}, "quantity": 1})
+    from routes.billing import checkout_customer
+    cust = await checkout_customer(user)
     try:
         session = await run_in_threadpool(lambda: stripe.checkout.Session.create(
-            mode="payment", line_items=items,
+            mode="payment", line_items=items, **cust,
             success_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?paid=1",
             cancel_url=f"{PUBLIC_APP_URL}/(app)/booking/{booking_id}?cancelled=1",
             metadata={"booking_id": booking_id, "kind": "booking", "tip_cents": str(tip), "discount_cents": str(disc["discount_cents"])},

@@ -69,6 +69,12 @@
           "enableGooglePay": true,
           "disableSPM": true
         }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Add your bookings to your calendar"
+        }
       ]
     ],
     "experiments": {

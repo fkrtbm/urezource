@@ -153,3 +153,11 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - Reviewer sample leftovers fixed (accepted step, slots hidden from non-reviewers, tutoring hours match slots).
 - Clean-up: lint errors/unused imports fixed, extra Mongo indexes (best-effort), unused backend imports removed.
 - Known/not done: pytest fixtures still collide under xdist (-n 2) → run suites with -n 0. Store risk: Pro and boosts are digital purchases paid by Stripe, Apple may require In-App Purchase for those on iOS.
+
+## Iteration 23 — Calendar, saved cards, Book again row
+- Store in-app purchases (RevenueCat) SCRAPPED by user after hearing limits (no consumables; Pro only verifiable on the phone). RevenueCat account is connected (project proj9ee54db9) but nothing was provisioned (/setup never called). Pro and boosts stay on Stripe in the apps (user accepted App Store / Play rejection risk for boosts).
+- Add to calendar: src/calendar.ts (expo-calendar/legacy createEventInCalendarAsync, native only), button on confirmed/in-progress bookings; get_booking returns listing_location + slot_minutes. app.json has expo-calendar plugin. Untested on device.
+- Saved cards: billing.sheet_customer / checkout_customer attach the Stripe customer (+ ephemeral key) to booking, tip and boost payments; GET/DELETE /api/payments/cards; src/SavedCards.tsx in Profile. In-app sheet tick box untested on device.
+- GET /api/rebook-suggestions + "Book again" row on Explore (completed bookings, live listing, not blocked).
+- Booking page loads via useFocusEffect (fixes last lint error). Tests: tests/test_iteration23_cards_rebook.py (14), run with -n 0.
+- Tester note: bookings missing fee fields (hand-inserted test docs) show $NaN totals; not fixed.

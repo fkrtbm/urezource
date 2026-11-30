@@ -1,6 +1,6 @@
 import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import * as Haptics from "expo-haptics";
@@ -12,6 +12,7 @@ import { api, authStore } from "@/src/api";
 import { toast } from "@/src/toast";
 import { Sheet } from "@/src/Sheet";
 import { confirmAction } from "@/src/safety";
+import { canAddToCalendar, addBookingToCalendar } from "@/src/calendar";
 import { money, fmtSlot, fmtDate, fmtTime, ProtectionBadge, Timeline, TipPicker, DisputeSheet, MeetupSpotsSheet, PhotoStrip } from "@/src/booking-ui";
 
 const payLabel = (cents: number, sample?: boolean) => (sample ? "Confirm sample booking" : cents === 0 ? "Confirm free booking" : `Pay ${money(cents)}`);
@@ -59,7 +60,8 @@ export default function BookingDetail() {
     finally { setLoading(false); }
   }, [id]);
 
-  useEffect(() => { authStore.getUser().then((u) => setUid(u?.id || "")); load(); }, [load]);
+  useEffect(() => { authStore.getUser().then((u) => setUid(u?.id || "")); }, []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const run = async (key: string, fn: () => Promise<any>, ok?: string) => {
     setBusy(key);
@@ -235,6 +237,10 @@ export default function BookingDetail() {
         {(isCustomer || isProvider) && (
           <Button title={`Message ${isCustomer ? b.provider_name : b.customer_name}`} variant="outline" onPress={openChat} loading={busy === "chat"} testID="booking-message-btn" />
         )}
+        {canAddToCalendar && (isCustomer || isProvider) && ["confirmed", "in_progress"].includes(b.status) && (b.scheduled_at || b.start_date) ? (
+          <Button title="Add to calendar" variant="outline" testID="add-calendar-btn"
+            onPress={() => addBookingToCalendar(b, isCustomer).catch(() => toast.error("Couldn't open your calendar. Please try again."))} />
+        ) : null}
         {isCustomer && ["completed", "cancelled", "declined"].includes(b.status) && (
           <Button title="Book again" variant="secondary" onPress={() => router.push(`/(app)/listing/${b.listing_id}` as any)} testID="book-again-btn" />
         )}
@@ -333,6 +339,7 @@ export default function BookingDetail() {
           <Ionicons name="card" size={16} color={theme.colors.onSurfaceSecondary} />
           <Text style={styles.walletText}>{Platform.OS === "web" ? "Pay by card, Apple Pay or Google Pay on Stripe's secure page" : `Pay securely by card or ${Platform.OS === "ios" ? "Apple Pay" : "Google Pay"} without leaving uRezource`}</Text>
         </View>
+        {Platform.OS !== "web" && !b.reviewer_demo && base - payDisc + tip > 0 ? <Text style={styles.walletText} testID="save-card-hint">Tick &quot;Save this card&quot; on the next screen to pay in one tap next time. Remove saved cards anytime in Profile.</Text> : null}
         <Button title={payLabel(base - payDisc + tip, b.reviewer_demo)} onPress={pay} loading={busy === "pay"} disabled={checking} testID="pay-confirm-btn" />
       </Sheet>
       <Sheet visible={tipOpen} onClose={() => setTipOpen(false)} title={`Tip ${b.provider_name}`} testID="tip-sheet">

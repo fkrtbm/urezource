@@ -12,6 +12,7 @@ import { api, authStore } from "@/src/api";
 import { pickAndUploadImage, fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
 import { ProCard } from "@/src/pro";
+import { SavedCards } from "@/src/SavedCards";
 
 const PERSONAL_DOMAIN = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|aol|proton|protonmail|msn)\./i;
 
@@ -199,6 +200,7 @@ export default function Profile() {
         </Card>
 
         {user.role_mode !== "rezourcer" ? <ProCard /> : null}
+        <SavedCards />
 
         <Card>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

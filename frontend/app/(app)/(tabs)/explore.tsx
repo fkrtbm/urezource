@@ -26,6 +26,7 @@ export default function Explore() {
   const [refreshing, setRefreshing] = useState(false);
   const [user, setUser] = useState<any>(null);
   const [unread, setUnread] = useState(0);
+  const [rebook, setRebook] = useState<any[]>([]);
 
   useEffect(() => {
     authStore.getUser().then(setUser);
@@ -39,6 +40,7 @@ export default function Explore() {
       try { const r = await api("/notifications/unread-count"); if (alive) setUnread(r.count || 0); } catch {}
     };
     tick();
+    api("/rebook-suggestions").then((r) => { if (alive) setRebook(r); }).catch(() => {});
     const t = setInterval(tick, 15000);
     return () => { alive = false; clearInterval(t); };
   }, []));
@@ -124,6 +126,26 @@ export default function Explore() {
           columnWrapperStyle={{ gap: theme.spacing.md, paddingHorizontal: theme.spacing.lg }}
           contentContainerStyle={{ gap: theme.spacing.md, paddingTop: theme.spacing.md, paddingBottom: 180 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={theme.colors.brandPrimary} />}
+          ListHeaderComponent={rebook.length && !q.trim() && !cat && !ltype ? (
+            <View testID="rebook-row">
+              <Text style={styles.rebookTitle}>Book again</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rebookList}>
+                {rebook.map((r) => (
+                  <Pressable key={r.provider_id} style={styles.rebookCard} onPress={() => router.push(`/listing/${r.id}`)} testID={`rebook-${r.provider_id}`}>
+                    <View style={styles.rebookImg}>
+                      {r.photos?.[0] ? <Image source={{ uri: fileUrl(r.photos[0]) }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                        : <Ionicons name={r.listing_type === "service" ? "briefcase" : r.listing_type === "rental" ? "cube" : "book"} size={22} color={theme.colors.brandPrimary} />}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cardMeta} numberOfLines={1}>{r.provider_name}</Text>
+                      <Text style={styles.cardTitle} numberOfLines={1}>{r.title}</Text>
+                      <Text style={styles.cardMeta}>{money(r.price_cents, r.currency)}</Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
           renderItem={({ item, index }) => (
             <Pressable testID={`listing-card-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={[styles.card, { minHeight: 200 + (index % 3) * 40 }]}>
               <View style={styles.cardImg}>
@@ -164,6 +186,10 @@ export default function Explore() {
 }
 
 const styles = themed(() => ({
+  rebookTitle: { fontSize: 16, fontWeight: "800", color: theme.colors.onSurface, paddingHorizontal: theme.spacing.lg },
+  rebookList: { gap: theme.spacing.sm, paddingHorizontal: theme.spacing.lg, paddingTop: theme.spacing.sm },
+  rebookCard: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, width: 220, minHeight: 64, padding: theme.spacing.sm, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, borderWidth: 1, borderColor: theme.colors.border },
+  rebookImg: { width: 48, height: 48, borderRadius: theme.radius.sm, backgroundColor: theme.colors.brandTertiary, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   otherPill: { alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: theme.colors.surfaceTertiary, borderWidth: 1, borderColor: theme.colors.border, maxWidth: "100%" },
   otherPillText: { fontSize: 10, fontWeight: "700", color: theme.colors.onSurfaceSecondary },
   safe: { flex: 1, backgroundColor: theme.colors.surface },

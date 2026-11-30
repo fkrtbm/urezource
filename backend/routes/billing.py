@@ -65,6 +65,57 @@ async def _customer_id(user: dict) -> str:
     return c.id
 
 
+async def sheet_customer(user: dict) -> tuple[dict, dict]:
+    """In-app sheet: lets a student tick "save this card" and pay with a card saved earlier.
+    Returns (PaymentIntent arguments, fields for the app). Paying still works if this can't be set up."""
+    try:
+        cust = await _customer_id(user)
+        key = await run_in_threadpool(lambda: stripe.EphemeralKey.create(customer=cust, stripe_version=stripe.api_version))
+        return {"customer": cust}, {"customer_id": cust, "ephemeral_key": key.secret}
+    except stripe.error.StripeError as e:
+        logger.warning(f"saved cards unavailable for {user['id']}: {e}")
+        return {}, {}
+
+
+async def checkout_customer(user: dict) -> dict:
+    """Hosted page: same saved cards, with Stripe's own "save my card" tick box."""
+    try:
+        return {"customer": await _customer_id(user),
+                "saved_payment_method_options": {"payment_method_save": "enabled",
+                                                 "allow_redisplay_filters": ["always", "limited", "unspecified"]}}
+    except stripe.error.StripeError as e:
+        logger.warning(f"saved cards unavailable for {user['id']}: {e}")
+        return {}
+
+
+@router.get("/payments/cards")
+async def saved_cards(user: dict = Depends(get_current_user)):
+    if not (STRIPE_CONFIGURED and user.get("stripe_customer_id")):
+        return []
+    try:
+        pms = await run_in_threadpool(lambda: stripe.PaymentMethod.list(customer=user["stripe_customer_id"], type="card", limit=10))
+    except stripe.error.StripeError as e:
+        logger.warning(f"listing saved cards failed: {e}")
+        raise HTTPException(502, "Couldn't load your saved cards. Please try again.")
+    return [{"id": p.id, "brand": p.card.brand, "last4": p.card.last4, "exp_month": p.card.exp_month, "exp_year": p.card.exp_year} for p in pms.data]
+
+
+@router.delete("/payments/cards/{card_id}")
+async def remove_saved_card(card_id: str, user: dict = Depends(get_current_user)):
+    _require_stripe()
+    try:
+        pm = await run_in_threadpool(lambda: stripe.PaymentMethod.retrieve(card_id))
+        if not user.get("stripe_customer_id") or pm.customer != user["stripe_customer_id"]:
+            raise HTTPException(404, "Card not found")
+        await run_in_threadpool(lambda: stripe.PaymentMethod.detach(card_id))
+    except stripe.error.InvalidRequestError:
+        raise HTTPException(404, "Card not found")
+    except stripe.error.StripeError as e:
+        logger.warning(f"removing saved card failed: {e}")
+        raise HTTPException(502, "Couldn't remove the card. Please try again.")
+    return {"removed": True}
+
+
 def _period_end(sub) -> Optional[datetime]:
     ts = sub.get("current_period_end")
     if not ts:
@@ -180,17 +231,19 @@ async def boost_listing(listing_id: str, body: PayModeIn = PayModeIn(), user: di
     doc = {"id": bid, "listing_id": listing_id, "user_id": user["id"], "amount_cents": BOOST_PRICE_CENTS, "status": "pending", "created_at": now()}
     try:
         if body.mode == "sheet":
+            cust, extra = await sheet_customer(user)
             pi = await run_in_threadpool(lambda: stripe.PaymentIntent.create(
                 amount=BOOST_PRICE_CENTS, currency="cad", automatic_payment_methods={"enabled": True},
-                description=f"7-day boost — {listing['title']}"[:250], metadata=meta))
+                description=f"7-day boost — {listing['title']}"[:250], metadata=meta, **cust))
             await db.boosts.insert_one({**doc, "stripe_payment_intent_id": pi.id})
-            return {"client_secret": pi.client_secret, "boost_id": bid}
+            return {"client_secret": pi.client_secret, "boost_id": bid, **extra}
+        cust = await checkout_customer(user)
         s = await run_in_threadpool(lambda: stripe.checkout.Session.create(
             mode="payment", metadata=meta, payment_intent_data={"metadata": meta},
             line_items=[{"price_data": {"currency": "cad", "product_data": {"name": f"7-day boost — {listing['title']}"[:250]},
                                         "unit_amount": BOOST_PRICE_CENTS}, "quantity": 1}],
             success_url=f"{PUBLIC_APP_URL}/api/billing/return?session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{PUBLIC_APP_URL}/(app)/my-listings"))
+            cancel_url=f"{PUBLIC_APP_URL}/(app)/my-listings", **cust))
         await db.boosts.insert_one({**doc, "stripe_session_id": s.id})
         return {"url": s.url, "boost_id": bid}
     except stripe.error.StripeError as e:

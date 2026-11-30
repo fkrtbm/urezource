@@ -27,6 +27,8 @@ export async function payInApp(opts: PayOpts): Promise<{ status: PayResult; data
   const init = await initPaymentSheet({
     merchantDisplayName: "uRezource",
     paymentIntentClientSecret: r.client_secret,
+    // Saved cards: shows the "save this card" tick box and any card saved earlier (remove them in Profile).
+    ...(r.customer_id && r.ephemeral_key ? { customerId: r.customer_id, customerEphemeralKeySecret: r.ephemeral_key } : {}),
     returnURL: Linking.createURL("stripe-redirect"),
     defaultBillingDetails: { address: { country: "CA" } },
     applePay: { merchantCountryCode: "CA" },
