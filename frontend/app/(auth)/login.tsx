@@ -61,11 +61,6 @@ export default function Login() {
                 New to uRezource? <Text style={{ color: theme.colors.brandPrimary, fontWeight: "700" }}>Sign up</Text>
               </Text>
             </Pressable>
-            <View style={styles.demoBox}>
-              <Text style={styles.demoTitle}>Demo accounts</Text>
-              <Text style={styles.demoText}>maya@urezource.ca / Demo1234!</Text>
-              <Text style={styles.demoText}>admin@urezource.ca / Admin1234!</Text>
-            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -81,7 +76,4 @@ const styles = themed(() => ({
   sub: { fontSize: 14, color: theme.colors.onSurfaceSecondary, marginTop: theme.spacing.xs },
   input: { height: 54, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: theme.spacing.lg, fontSize: 16, color: theme.colors.onSurface },
   err: { color: theme.colors.error, marginTop: theme.spacing.md, fontWeight: "600" },
-  demoBox: { marginTop: theme.spacing.xl, padding: theme.spacing.md, backgroundColor: theme.colors.surfaceSecondary, borderRadius: theme.radius.md },
-  demoTitle: { fontSize: 12, fontWeight: "700", color: theme.colors.onSurfaceSecondary, marginBottom: 4 },
-  demoText: { fontSize: 12, color: theme.colors.onSurfaceSecondary, fontFamily: Platform.select({ ios: "Menlo", android: "monospace" }) },
 }));

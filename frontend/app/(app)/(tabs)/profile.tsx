@@ -174,10 +174,12 @@ export default function Profile() {
           </View>
           {user.verified_school ? (
             <Text style={styles.verifiedText}>✓ Verified with {user.verified_school_email || "your school email"}</Text>
+          ) : user.school_email_verified ? (
+            <Text style={styles.verifiedText} testID="school-email-confirmed">✓ {user.school_email} confirmed — your badge appears once we&apos;ve reviewed your school.</Text>
           ) : !showVerify ? (
             <>
               <Text style={styles.sectionSub}>Verify with your .edu / .ca school email to earn the trust badge.</Text>
-              <Button title="Verify my school email" onPress={() => setShowVerify(true)} testID="show-verify-btn" style={{ marginTop: theme.spacing.md }} variant="outline" />
+              <Button title="Verify my school email" onPress={() => { setSchoolEmail(user.school_email || ""); setShowVerify(true); }} testID="show-verify-btn" style={{ marginTop: theme.spacing.md }} variant="outline" />
             </>
           ) : (
             <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.md }}>

@@ -173,3 +173,4 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - src/OpenSign.tsx (dark board, glowing green OPEN / red CLOSED). Shown on public profile, listing provider row, and own Profile card (order-status-card, chips order-status-open/closed/off; hidden for role_mode "rezourcing"). Label only: does not block bookings.
 - Self-tested via API + web preview on own Profile; sign on listing page and public profile not visually checked. No pytest added.
 - FOUND, NOT CHANGED: app/(auth)/login.tsx shows a "Demo accounts" box with the admin email and password to everyone (maya account no longer exists).
+- Dec 2026: Removed demo-account hint from login; profile hides school-email verify when already confirmed at sign-up, and pre-fills the email otherwise.
