@@ -11,6 +11,7 @@ import { toast } from "@/src/toast";
 import { promptForPushAfterAction } from "@/src/push";
 import { api, authStore } from "@/src/api";
 import { fileUrl } from "@/src/uploads";
+import { fmtSlot, fmtDate } from "@/src/booking-ui";
 import { ProBadge, BoostedTag } from "@/src/pro";
 
 const money = (cents: number, cur = "cad") => cents === 0 ? "Free" : `$${(cents / 100).toFixed(0)} ${cur.toUpperCase()}`;
@@ -27,6 +28,7 @@ export default function Explore() {
   const [user, setUser] = useState<any>(null);
   const [unread, setUnread] = useState(0);
   const [rebook, setRebook] = useState<any[]>([]);
+  const [reminders, setReminders] = useState<any[]>([]);
 
   useEffect(() => {
     authStore.getUser().then(setUser);
@@ -41,6 +43,7 @@ export default function Explore() {
     };
     tick();
     api("/rebook-suggestions").then((r) => { if (alive) setRebook(r); }).catch(() => {});
+    api("/booking-reminders").then((r) => { if (alive) setReminders(r); }).catch(() => {});
     const t = setInterval(tick, 15000);
     return () => { alive = false; clearInterval(t); };
   }, []));
@@ -53,7 +56,8 @@ export default function Explore() {
     } finally { setLoading(false); setRefreshing(false); }
   }, [q, cat, ltype]);
 
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+  // Debounced while typing; also refreshes when coming back to the tab (e.g. after favouriting a seller).
+  useFocusEffect(useCallback(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]));
 
   const saveSearch = async () => {
     try {
@@ -126,7 +130,18 @@ export default function Explore() {
           columnWrapperStyle={{ gap: theme.spacing.md, paddingHorizontal: theme.spacing.lg }}
           contentContainerStyle={{ gap: theme.spacing.md, paddingTop: theme.spacing.md, paddingBottom: 180 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={theme.colors.brandPrimary} />}
-          ListHeaderComponent={rebook.length && !q.trim() && !cat && !ltype ? (
+          ListHeaderComponent={<View style={{ gap: theme.spacing.md }}>
+            {reminders.map((r) => (
+              <Pressable key={r.id} style={styles.reminder} onPress={() => router.push(`/(app)/booking/${r.id}` as any)} testID={`reminder-${r.id}`}>
+                <Ionicons name="alarm" size={22} color={theme.colors.brandPrimary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cardTitle} numberOfLines={1}>{r.is_today ? "Today" : "Tomorrow"}: {r.title}</Text>
+                  <Text style={styles.cardMeta} numberOfLines={2}>{r.scheduled_at ? fmtSlot(r.scheduled_at) : `Starts ${fmtDate(r.start_date)}`} · with {r.with_name}{r.location ? ` · ${r.location}` : ""}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+              </Pressable>
+            ))}
+            {rebook.length && !q.trim() && !cat && !ltype ? (
             <View testID="rebook-row">
               <Text style={styles.rebookTitle}>Book again</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rebookList}>
@@ -145,7 +160,8 @@ export default function Explore() {
                 ))}
               </ScrollView>
             </View>
-          ) : null}
+            ) : null}
+          </View>}
           renderItem={({ item, index }) => (
             <Pressable testID={`listing-card-${item.id}`} onPress={() => router.push(`/listing/${item.id}`)} style={[styles.card, { minHeight: 200 + (index % 3) * 40 }]}>
               <View style={styles.cardImg}>
@@ -157,10 +173,11 @@ export default function Explore() {
               </View>
               <View style={{ padding: theme.spacing.md, gap: 4 }}>
                 <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-                {item.is_boosted || item.provider_pro ? (
+                {item.is_boosted || item.provider_pro || item.from_favorite ? (
                   <View style={{ flexDirection: "row", gap: 4, flexWrap: "wrap" }}>
                     {item.is_boosted ? <BoostedTag testID={`boosted-${item.id}`} /> : null}
                     {item.provider_pro ? <ProBadge compact testID={`pro-${item.id}`} /> : null}
+                    {item.from_favorite ? <Text style={styles.favTag} testID={`fav-seller-${item.id}`}>♥ Favourite seller</Text> : null}
                   </View>
                 ) : null}
                 <Text style={styles.cardMeta} numberOfLines={1}>{item.provider_name}</Text>
@@ -186,6 +203,8 @@ export default function Explore() {
 }
 
 const styles = themed(() => ({
+  reminder: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, minHeight: 56, marginHorizontal: theme.spacing.lg, padding: theme.spacing.md, borderRadius: theme.radius.md, backgroundColor: theme.colors.brandTertiary },
+  favTag: { fontSize: 11, fontWeight: "700", color: theme.colors.error },
   rebookTitle: { fontSize: 16, fontWeight: "800", color: theme.colors.onSurface, paddingHorizontal: theme.spacing.lg },
   rebookList: { gap: theme.spacing.sm, paddingHorizontal: theme.spacing.lg, paddingTop: theme.spacing.sm },
   rebookCard: { flexDirection: "row", alignItems: "center", gap: theme.spacing.sm, width: 220, minHeight: 64, padding: theme.spacing.sm, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, borderWidth: 1, borderColor: theme.colors.border },

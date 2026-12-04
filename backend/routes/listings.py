@@ -51,14 +51,18 @@ async def list_listings(q: str = "", category_slug: str = "", listing_type: str 
     seen = {r["id"] for r in rows}  # boosted listings always make the cut, however old
     rows += [r for r in await db.listings.find({**query, "boosted_until": {"$gt": now()}}, {"_id": 0}).limit(100).to_list(100) if r["id"] not in seen]
     rows.sort(key=lambda r: r["created_at"], reverse=True)
-    return rank_feed(rows)[:min(limit, 100)]
+    followed: set[str] = set()
+    if viewer:  # sellers this student favourited: their listings come right after boosted ones
+        followed = {f["provider_id"] async for f in db.favorite_providers.find({"user_id": viewer["id"]}, {"_id": 0, "provider_id": 1})}
+    return rank_feed(rows, followed)[:min(limit, 100)]
 
 
-def rank_feed(rows: list[dict]) -> list[dict]:
+def rank_feed(rows: list[dict], followed: frozenset | set = frozenset()) -> list[dict]:
     from routes.billing import boost_active
     for r in rows:
         r["is_boosted"] = boost_active(r)
-    return sorted(rows, key=lambda r: (r["is_boosted"], bool(r.get("provider_pro")), bool(r.get("provider_verified"))), reverse=True)  # stable: newest within groups
+        r["from_favorite"] = r["provider_id"] in followed
+    return sorted(rows, key=lambda r: (r["is_boosted"], r["from_favorite"], bool(r.get("provider_pro")), bool(r.get("provider_verified"))), reverse=True)  # stable: newest within groups
 
 
 MAX_SETUP_DRAFTS = 3  # listings a seller can prepare before payout setup is finished (hidden until then)
@@ -98,7 +102,8 @@ async def get_listing(listing_id: str, viewer: Optional[dict] = Depends(get_opti
         raise HTTPException(404, "Listing not found")
     if viewer and viewer["id"] != doc["provider_id"]:  # daily views, for boost results
         await db.listing_views.update_one({"listing_id": listing_id, "day": now().date().isoformat()}, {"$inc": {"views": 1}}, upsert=True)
-    p = await db.users.find_one({"id": doc["provider_id"]}, {"_id": 0, "reply_minutes": 1, "reply_count": 1})
+    p = await db.users.find_one({"id": doc["provider_id"]}, {"_id": 0, "reply_minutes": 1, "reply_count": 1, "order_status": 1})
+    doc["provider_order_status"] = p.get("order_status") if p and p.get("order_status") in ("open", "closed") else None
     doc["provider_reply_minutes"] = p.get("reply_minutes") if p and (p.get("reply_count") or 0) >= 3 else None
     return doc
 

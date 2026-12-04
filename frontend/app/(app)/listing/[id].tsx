@@ -17,6 +17,7 @@ import { Sheet } from "@/src/Sheet";
 import { ReportSheet, SafetyTipsSheet, safetyTipsSeen } from "@/src/safety";
 import { SlotPicker, RentalDatePicker, ProtectionBadge } from "@/src/booking-ui";
 import { OfferCard, MakeOfferSheet } from "@/src/offers";
+import { OpenSign } from "@/src/OpenSign";
 import { ReplyBadge, PackagePicker, QuestionsForm, SimilarListings, buyerFees } from "@/src/market-ui";
 
 const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
@@ -185,6 +186,7 @@ export default function ListingDetail() {
             <View style={styles.avatar}><Text style={styles.avatarText}>{listing.provider_name[0]}</Text></View>
             <View style={{ flex: 1 }}>
               <Text style={styles.provName}>{listing.provider_name}</Text>
+              <OpenSign status={listing.provider_order_status} testID="listing-open-sign" />
               <Text style={styles.provMeta}>{listing.institution_name || "Independent"} · View profile</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />

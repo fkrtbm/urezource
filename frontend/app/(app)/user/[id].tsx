@@ -7,6 +7,7 @@ import dayjs from "dayjs";
 
 import { theme, themed } from "@/src/theme";
 import { Button } from "@/src/ui";
+import { OpenSign } from "@/src/OpenSign";
 import { api, authStore } from "@/src/api";
 import { promptForPushAfterAction } from "@/src/push";
 import { Avatar } from "@/src/Avatars";
@@ -58,6 +59,7 @@ export default function PublicProfile() {
             {p.verified_school && <Ionicons name="shield-checkmark" size={20} color={theme.colors.brandPrimary} />}
             {p.is_pro ? <ProBadge testID="profile-pro-badge" /> : null}
           </View>
+          <OpenSign status={p.order_status} testID="profile-open-sign" center />
           {p.institution_name ? <Text style={styles.inst}>{p.institution_name}</Text> : null}
           {p.bio ? <Text style={styles.bio}>{p.bio}</Text> : null}
           {p.offer ? <Text style={styles.bio} testID="profile-offer"><Text style={{ fontWeight: "800" }}>What I offer: </Text>{p.offer}</Text> : null}

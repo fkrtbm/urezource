@@ -13,6 +13,7 @@ import { pickAndUploadImage, fileUrl } from "@/src/uploads";
 import { toast } from "@/src/toast";
 import { ProCard } from "@/src/pro";
 import { SavedCards } from "@/src/SavedCards";
+import { OpenSign } from "@/src/OpenSign";
 
 const PERSONAL_DOMAIN = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|aol|proton|protonmail|msn)\./i;
 
@@ -142,6 +143,28 @@ export default function Profile() {
             <Chip label="Rezourceful" active={user.role_mode === "rezourceful"} onPress={() => changeRole("rezourceful")} testID="mode-rezourceful" />
           </View>
         </Card>
+
+        {user.role_mode !== "rezourcing" ? (
+          <Card testID="order-status-card">
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.spacing.sm }}>
+              <Text style={styles.sectionTitle}>Open / Closed sign</Text>
+              <OpenSign status={user.order_status} testID="my-open-sign" />
+            </View>
+            <Text style={styles.sectionSub}>Optional. Shows on your profile and listings so students can see if you&apos;re taking orders right now. It&apos;s a label only: people can still send requests.</Text>
+            <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.md, flexWrap: "wrap" }}>
+              {(["open", "closed", "off"] as const).map((v) => (
+                <Chip key={v} label={v === "open" ? "Open" : v === "closed" ? "Closed" : "No sign"} testID={`order-status-${v}`}
+                  active={(user.order_status === "open" || user.order_status === "closed" ? user.order_status : "off") === v}
+                  onPress={async () => {
+                    try {
+                      const u = await api("/auth/me", { method: "PATCH", body: JSON.stringify({ order_status: v }) });
+                      setUser(u); await authStore.saveUser(u);
+                    } catch (e: any) { toast.error(e.message); }
+                  }} />
+              ))}
+            </View>
+          </Card>
+        ) : null}
 
         {/* Verified Student */}
         <Card>

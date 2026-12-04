@@ -20,7 +20,7 @@ export function PhotoStrip({ urls, testID }: { urls?: string[]; testID?: string 
     </View>
   );
 }
-export const money = (c: number) => (c === 0 ? "Free" : `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`);
+export const money = (c: number) => (!c ? "Free" : `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toFixed(2)}`);
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const fmtDay = (iso: string) => {
   const d = new Date(`${iso}T12:00:00`);

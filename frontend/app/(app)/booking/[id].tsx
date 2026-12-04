@@ -159,8 +159,8 @@ export default function BookingDetail() {
   const v4 = b.fee_model === "v4";
   const serviceFee = v4 ? (b.buyer_fee_cents || 0) : 0;
   const protection = v4 ? (b.protection_cents || 0) : 0;
-  const legacyFee = v4 || b.fee_model === "v2" ? 0 : b.platform_fee_cents;
-  const base = b.amount_cents + legacyFee + serviceFee + protection;
+  const legacyFee = v4 || b.fee_model === "v2" ? 0 : b.platform_fee_cents || 0;
+  const base = (b.amount_cents || 0) + legacyFee + serviceFee + protection;
   const total = base - (b.discount_cents || 0) + (b.tip_cents || 0);
   const payDisc = disc?.discount_cents || 0;
   const steps = new Set((b.timeline || []).map((s: any) => s.step));

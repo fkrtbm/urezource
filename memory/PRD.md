@@ -161,3 +161,15 @@ iOS-inspired true-black dark mode (#000) with moss-green accent (#7BAF77), float
 - GET /api/rebook-suggestions + "Book again" row on Explore (completed bookings, live listing, not blocked).
 - Booking page loads via useFocusEffect (fixes last lint error). Tests: tests/test_iteration23_cards_rebook.py (14), run with -n 0.
 - Tester note: bookings missing fee fields (hand-inserted test docs) show $NaN totals; not fixed.
+
+## Iteration 24 — Booking reminders, favourite sellers first, NaN guards
+- GET /api/booking-reminders (confirmed/in_progress, today or tomorrow, Toronto date) + banner on Explore (reminder-<id>).
+- Favourite sellers (already existed: favorite_providers, profile-favorite-btn, new-listing notifications): /api/listings now returns from_favorite and ranks those right after boosted; "♥ Favourite seller" tag on Explore; Explore reloads on focus.
+- Bookings list fee line now uses v4 buyer fee + protection (was platform_fee_cents → $NaN on v4 bookings); money() guards missing values.
+- Tests: tests/test_iteration24_reminders_favs.py (8). Preview-only so far: needs Publish to reach production.
+
+## Iteration 25 — Open / Closed LED sign
+- users.order_status: "open" | "closed" | "off" (PATCH /api/auth/me). public_user returns order_status (null unless open/closed); GET /listings/{id} returns provider_order_status.
+- src/OpenSign.tsx (dark board, glowing green OPEN / red CLOSED). Shown on public profile, listing provider row, and own Profile card (order-status-card, chips order-status-open/closed/off; hidden for role_mode "rezourcing"). Label only: does not block bookings.
+- Self-tested via API + web preview on own Profile; sign on listing page and public profile not visually checked. No pytest added.
+- FOUND, NOT CHANGED: app/(auth)/login.tsx shows a "Demo accounts" box with the admin email and password to everyone (maya account no longer exists).

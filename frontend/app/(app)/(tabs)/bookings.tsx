@@ -9,7 +9,9 @@ import { Chip } from "@/src/ui";
 import { api } from "@/src/api";
 import { toast } from "@/src/toast";
 
-const money = (c: number) => c === 0 ? "Free" : `$${(c / 100).toFixed(2)}`;
+const money = (c: number) => !c ? "Free" : `$${(c / 100).toFixed(2)}`;
+// What the customer pays on top of the price (older bookings used one platform fee).
+const fee = (b: any) => (b.fee_model === "v4" ? (b.buyer_fee_cents || 0) + (b.protection_cents || 0) : b.fee_model === "v2" ? 0 : b.platform_fee_cents || 0);
 
 export default function Bookings() {
   const [role, setRole] = useState<"customer" | "provider">("customer");
@@ -64,7 +66,7 @@ export default function Bookings() {
               </View>
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={styles.price}>{money(item.amount_cents)}</Text>
-                {item.fee_model !== "v2" ? <Text style={styles.fee}>fee {money(item.platform_fee_cents)}</Text> : null}
+                {role === "customer" && fee(item) > 0 ? <Text style={styles.fee}>fee {money(fee(item))}</Text> : null}
               </View>
             </Pressable>
           )}

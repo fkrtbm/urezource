@@ -1,0 +1,30 @@
+{
+  "summary": "Iteration 24 verified end-to-end. Backend: new suite /app/backend/tests/test_iteration24_reminders_favs.py — 8/8 passing (-n 0). Regression: iteration22 + iteration23 + iteration18 → 50/50 green. Verified: (1) GET /api/booking-reminders returns 401 unauthenticated; [] when the user has no bookings; includes confirmed/in_progress bookings for today/tomorrow (campus TZ) via scheduled_at or rental start_date; excludes pending/cancelled/completed, past dates, and dates 2+ days away; returns the documented fields (id, title, scheduled_at, start_date, is_today, with_name, location — location comes from listings.location); sorts soonest first; caps at 3; the customer sees provider_name in with_name, the provider sees customer_name. (2) GET /api/listings returns from_favorite=false anonymously and for all rows before the student favourites a seller; after POST /api/favorites/providers/{B}, B's active listings have from_favorite=true and rank above non-boosted listings from a Pro+verified seller and from plain sellers; boosted listings still rank above favourite-seller listings; un-favouriting restores order and from_favorite flips back to false. Frontend (390×844 web, logged in as sara): Explore renders the reminder banner (testID reminder-<id>) reading 'Tomorrow: TEST UI Reminder Listing' with 'Tue Dec 1 · 2:00 PM · with Maya Chen · Robarts Library'; tapping it navigates to /booking/<id> and the detail page renders a clean $25.00 total with no $NaN. After tapping profile-favorite-btn on Maya's profile (label flips to 'Favourited'), returning to Explore shows '♥ Favourite seller' (testID fav-seller-<listing id>) on Maya's listing card. Bookings tab (As Customer) shows the seeded booking with amount $25.00 and no fee line (legacy booking has no v4 fields) and no $NaN anywhere; As Provider view unchanged. No red screen; the only console noise is the usual expo-notifications web warning + useNativeDriver warning (pre-existing).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration24_reminders_favs.py",
+    "/app/test_reports/pytest/iteration24.xml",
+    "/app/test_reports/pytest/iter24_regression.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "routes/bookings.py booking_reminders (lines 532–549): the 'scheduled_at' Mongo range filter {$gte: d0, $lt: d2} is a lexicographic string compare on the first 10 chars of a 'YYYY-MM-DDTHH:MM' string. It works because d0/d2 are 'YYYY-MM-DD' and d2 sorts > 'YYYY-MM-DDT…' for day-0/day-1 — but it is subtle; a comment or an explicit regex/range on the date prefix would be clearer and safer if anyone adds a scheduled_at index with a different collation.",
+    "Reminder sort uses the raw string 'scheduled_at or start_date' — fine today, but if scheduled_at ever stores timezone-aware ISO strings this will silently break; consider normalizing to a single 'YYYY-MM-DDTHH:MM' comparator.",
+    "frontend/app/(app)/(tabs)/bookings.tsx line 14 `fee(b)`: uses `b.platform_fee_cents || 0` so the legacy branch is NaN-safe; booking.tsx lines 160–164 use the same `|| 0` guards — correct. No changes needed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration24_reminders_favs.py",
+    "/app/test_reports/iteration_24.json"
+  ],
+  "success_rate": {"backend": "100% (8/8 new + 50/50 regression)", "frontend": "100% of web-testable flows"},
+  "seed_data_creation": "UI test seeded (via /tmp/seed_iter24_ui.py) and then removed: TEST_uifav_sara_<uuid>, TEST_uifav_maya_<uuid> users; TEST_uifav_l_<uuid> active listing; TEST_uifav_b_<uuid> confirmed booking for tomorrow 14:00. Pytest suite creates TEST_rem_<uuid> bookings, TEST_sellerB/P/Q, TEST_favS, TEST_boostS users + their TEST_lB/P/Q/TEST_lfav/TEST_lboost listings and a few favorite_providers rows; all removed by id in the module-scope ctx teardown. No fixture or seeded production data was modified.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "pytest must run with -n 0 (pytest.ini sets -n 2; session fixtures collide). Env export: set -a; . backend/.env; . frontend/.env; set +a. BASE_URL comes from EXPO_BACKEND_URL or EXPO_PUBLIC_BACKEND_URL. The Explore reminder banner and 'Favourite seller' tag require a real logged-in session on web — the AsyncStorage key is 'urezource_token' but login via the UI (sara@urezource.ca / Demo1234!) is simpler and more reliable than injecting the token manually. If sara/maya aren't in the DB (conftest teardown already ran), re-seed with /tmp/seed_iter24_ui.py or re-insert them with pwdlib PasswordHash.recommended().hash('Demo1234!'). Reminder test suite auto-clears its own TEST_rem_<uuid> bookings between tests via an autouse fixture so the max-3 cap doesn't mask later cases."
+}

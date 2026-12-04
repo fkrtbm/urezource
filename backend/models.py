@@ -66,6 +66,7 @@ class ProfileUpdateIn(BaseModel):
     notify_marketing: Optional[bool] = None
     notify_guides: Optional[bool] = None
     notify_receipts: Optional[bool] = None
+    order_status: Optional[Literal["open", "closed", "off"]] = None   # open/closed sign on the profile; "off" hides it
 
 
 class WeeklyAvailability(BaseModel):

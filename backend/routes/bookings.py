@@ -529,6 +529,26 @@ async def list_bookings(role: str = "customer", user: dict = Depends(get_current
     return await db.bookings.find(query, {"_id": 0}).sort("created_at", -1).to_list(200)
 
 
+@router.get("/booking-reminders")
+async def booking_reminders(user: dict = Depends(get_current_user)):
+    """Confirmed bookings happening today or tomorrow (campus time), for the reminder banner."""
+    today = now().astimezone(LOCAL_TZ).date()
+    d0, d1, d2 = (str(today + timedelta(days=n)) for n in range(3))
+    rows = await db.bookings.find(
+        {"$and": [{"$or": [{"customer_id": user["id"]}, {"provider_id": user["id"]}]},
+                  {"$or": [{"scheduled_at": {"$gte": d0, "$lt": d2}}, {"start_date": {"$in": [d0, d1]}}]}],
+         "status": {"$in": ["confirmed", "in_progress"]}},
+        {"_id": 0, "id": 1, "listing_id": 1, "listing_title": 1, "scheduled_at": 1, "start_date": 1,
+         "customer_id": 1, "customer_name": 1, "provider_name": 1}).to_list(20)
+    places = {x["id"]: x.get("location") async for x in db.listings.find(
+        {"id": {"$in": [r["listing_id"] for r in rows]}}, {"_id": 0, "id": 1, "location": 1})}
+    out = [{"id": r["id"], "title": r["listing_title"], "scheduled_at": r.get("scheduled_at"), "start_date": r.get("start_date"),
+            "is_today": (r.get("scheduled_at") or r.get("start_date") or "")[:10] == d0,
+            "with_name": r["provider_name"] if r["customer_id"] == user["id"] else r["customer_name"],
+            "location": places.get(r["listing_id"])} for r in rows]
+    return sorted(out, key=lambda r: r["scheduled_at"] or r["start_date"] or "")[:3]
+
+
 @router.get("/rebook-suggestions")
 async def rebook_suggestions(user: dict = Depends(get_current_user)):
     """Sellers this student has completed a booking with, newest first, with the listing they booked (if still live)."""

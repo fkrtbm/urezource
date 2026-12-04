@@ -105,6 +105,7 @@ def public_user(u: dict) -> dict:
         "favorites_count": int(u.get("favorites_count", 0)), "institution_id": u.get("institution_id"),
         "institution_name": u.get("institution_name"), "verified_school": bool(u.get("verified_school")),
         "role_mode": u.get("role_mode"), "created_at": u.get("created_at"),
+        "order_status": u.get("order_status") if u.get("order_status") in ("open", "closed") else None,
     }
 
 
