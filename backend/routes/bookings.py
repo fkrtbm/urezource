@@ -942,7 +942,7 @@ async def connect_status(user: dict = Depends(get_current_user)):
     elif st["requirements_due"] == 0:
         state = "checking"
     else:
-        state = "needs_more" if user.get("stripe_form_submitted") else "not_set_up"
+        state = "needs_more"  # they started setup (account exists) but Stripe still needs details
     return {**base, "state": state, "connected": True, "details_submitted": st["requirements_due"] == 0,
             "onboarded": st["active"], "payouts_enabled": st["active"], "transfers_status": st["transfers_status"]}
 

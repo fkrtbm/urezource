@@ -144,7 +144,7 @@ class TestVerifiedBadgeSEC002:
 
     def test_verify_send_code_rejects_demo_domain(self, s, throwaway):
         token = throwaway["access_token"]
-        r = s.post(f"{API}/verify/send-code", json={"school_email": "test@example.com"},
+        r = s.post(f"{API}/verify/send-code", json={"school_email": "test@gmail.com"},
                    headers={"Authorization": f"Bearer {token}"}, timeout=15)
         # Should 400 for a non-institutional domain
         assert r.status_code in (400, 404), f"expected 400/404, got {r.status_code}: {r.text}"

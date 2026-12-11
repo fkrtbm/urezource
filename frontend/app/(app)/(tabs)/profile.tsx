@@ -1,7 +1,7 @@
 import { View, Text, Pressable, ScrollView, ActivityIndicator, TextInput, Alert, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Image } from "expo-image";
 import Ionicons from "@react-native-vector-icons/ionicons";
 import * as WebBrowser from "expo-web-browser";
@@ -16,6 +16,19 @@ import { SavedCards } from "@/src/SavedCards";
 import { OpenSign } from "@/src/OpenSign";
 
 const PERSONAL_DOMAIN = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|aol|proton|protonmail|msn)\./i;
+const PAYOUT_COPY: Record<string, { label: string; sub: string; cta?: string }> = {
+  ready: { label: "✓ Ready to get paid", sub: "Your earnings go straight to your bank." },
+  checking: { label: "Checking your details…", sub: "This usually takes a few minutes. Nothing else to do." },
+  needs_more: { label: "Setup not finished", sub: "A few details are still missing, so you can't get paid yet.", cta: "Finish setup" },
+  not_set_up: { label: "Not set up", sub: "Add your bank details once (about 2 minutes) to get paid.", cta: "Add bank details" },
+};
+let payoutAlertShown = false; // once per app session, so it never nags
+function payoutUnfinishedAlert(onFinish: () => void) {
+  const title = "Payout setup isn't finished";
+  const msg = "Some details are still missing, so you can't get paid yet. Finish now? It only takes a minute.";
+  if (Platform.OS === "web") { if (confirm(`${title}\n\n${msg}`)) onFinish(); }
+  else Alert.alert(title, msg, [{ text: "Later", style: "cancel" }, { text: "Finish setup", onPress: onFinish }]);
+}
 
 /** The placeholder follows the student's own school (from their sign-up email), never a hardcoded one. */
 function schoolDomain(user: any): string {
@@ -49,6 +62,7 @@ export default function Profile() {
         ]);
         setUser(u); setMyListings(listings); setStripeStatus(s);
         await authStore.saveUser(u);
+        if (s?.state === "needs_more" && !payoutAlertShown) { payoutAlertShown = true; payoutUnfinishedAlert(() => connectRef.current()); }
       } finally { setLoading(false); }
     })();
   }, []));
@@ -82,9 +96,15 @@ export default function Profile() {
       const r = await api("/stripe/connect/onboarding", { method: "POST" });
       await WebBrowser.openBrowserAsync(r.url);
       const s = await api("/stripe/connect/status"); setStripeStatus(s);
+      // On phones the browser closes when they're done or give up — tell them plainly if it isn't finished.
+      if (Platform.OS !== "web" && s?.state === "needs_more") { payoutAlertShown = true; payoutUnfinishedAlert(() => connectRef.current()); }
     } catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   };
+  const connectRef = useRef(connectStripe);
+  connectRef.current = connectStripe;
+
+  const startSchoolChange = () => { setSchoolEmail(""); setCode(""); setCodeSent(false); setVerifyErr(""); setShowVerify(true); };
 
   const sendCode = async () => {
     setVerifyErr("");
@@ -99,6 +119,7 @@ export default function Profile() {
       const u = await api("/verify/confirm-code", { method: "POST", body: JSON.stringify({ school_email: schoolEmail, code }) });
       setUser(u); await authStore.saveUser(u);
       setShowVerify(false); setCode(""); setCodeSent(false);
+      toast.success(u.verified_school_email === u.school_email ? "School email updated ✓" : "Confirmed — your badge appears once we've reviewed your school");
     } catch (e: any) { setVerifyErr(e.message); }
   };
 
@@ -172,18 +193,30 @@ export default function Profile() {
             <Ionicons name="shield-checkmark" size={20} color={user.verified_school ? theme.colors.brandPrimary : theme.colors.muted} />
             <Text style={styles.sectionTitle}>Verified Student</Text>
           </View>
-          {user.verified_school ? (
-            <Text style={styles.verifiedText}>✓ Verified with {user.verified_school_email || "your school email"}</Text>
+          {showVerify ? null : user.verified_school ? (
+            <>
+              <Text style={styles.verifiedText}>✓ Verified with {user.verified_school_email || "your school email"}</Text>
+              {user.school_pending_review && user.school_email !== user.verified_school_email ? (
+                <Text style={styles.sectionSub} testID="school-change-pending">New email {user.school_email} confirmed — it replaces this once we&apos;ve reviewed the school.</Text>
+              ) : null}
+            </>
           ) : user.school_email_verified ? (
             <Text style={styles.verifiedText} testID="school-email-confirmed">✓ {user.school_email} confirmed — your badge appears once we&apos;ve reviewed your school.</Text>
-          ) : !showVerify ? (
+          ) : (
             <>
               <Text style={styles.sectionSub}>Verify with your .edu / .ca school email to earn the trust badge.</Text>
               <Button title="Verify my school email" onPress={() => { setSchoolEmail(user.school_email || ""); setShowVerify(true); }} testID="show-verify-btn" style={{ marginTop: theme.spacing.md }} variant="outline" />
             </>
-          ) : (
+          )}
+          {!showVerify && (user.verified_school || user.school_email_verified) ? (
+            <Pressable onPress={startSchoolChange} style={styles.linkRow} testID="change-school-btn">
+              <Text style={styles.linkText}>Changed schools? Update school email</Text>
+            </Pressable>
+          ) : null}
+          {showVerify ? (
             <View style={{ gap: theme.spacing.sm, marginTop: theme.spacing.md }}>
-              <TextInput testID="verify-email-input" style={styles.input} placeholder={`your.name@${schoolDomain(user)}`} placeholderTextColor={theme.colors.muted} value={schoolEmail} onChangeText={setSchoolEmail} autoCapitalize="none" keyboardType="email-address" />
+              {user.verified_school || user.school_email_verified ? <Text style={styles.sectionSub}>Enter your new school email. Your current badge stays until you confirm the code.</Text> : null}
+              <TextInput testID="verify-email-input" style={styles.input} placeholder={`your.name@${schoolDomain(user)}`} placeholderTextColor={theme.colors.muted} value={schoolEmail} onChangeText={setSchoolEmail} autoCapitalize="none" keyboardType="email-address" editable={!codeSent} />
               {codeSent && (
                 <TextInput testID="verify-code-input" style={styles.input} placeholder="6-digit code" placeholderTextColor={theme.colors.muted} value={code} onChangeText={setCode} keyboardType="numeric" maxLength={6} />
               )}
@@ -196,8 +229,11 @@ export default function Profile() {
                   <Pressable onPress={sendCode}><Text style={{ color: theme.colors.brandPrimary, fontWeight: "600", textAlign: "center", marginTop: 4 }}>Resend code</Text></Pressable>
                 </>
               )}
+              <Pressable onPress={() => { setShowVerify(false); setCodeSent(false); setCode(""); setVerifyErr(""); }} style={styles.linkRow} testID="verify-cancel-btn">
+                <Text style={[styles.linkText, { color: theme.colors.onSurfaceSecondary, textAlign: "center" }]}>Cancel</Text>
+              </Pressable>
             </View>
-          )}
+          ) : null}
         </Card>
 
         {/* Get paid (uRezource-managed Stripe payout account — no Stripe login for sellers) */}
@@ -207,21 +243,23 @@ export default function Profile() {
             <Text style={styles.sectionTitle}>Get paid</Text>
           </View>
           {stripeStatus?.configured === false ? (
-            <Text style={[styles.verifiedText, { color: theme.colors.warning }]}>Demo mode — payouts aren&apos;t active yet.</Text>
-          ) : (
-            <>
-              <Text style={[styles.verifiedText, { color: stripeStatus?.state === "ready" ? theme.colors.success : stripeStatus?.state === "needs_more" ? theme.colors.warning : theme.colors.onSurfaceSecondary }]} testID="get-paid-status">
-                {{ ready: "✓ Ready to get paid", checking: "Checking your details…", needs_more: "Stripe needs one more thing", not_set_up: "Not set up" }[stripeStatus?.state as string] || "Not set up"}
-              </Text>
-              {stripeStatus?.waiting_cents ? (
-                <Text style={styles.sectionSub} testID="get-paid-waiting">${(stripeStatus.waiting_cents / 100).toFixed(2)} is waiting for your bank details.</Text>
-              ) : null}
-              {stripeStatus?.state !== "ready" ? <Text style={styles.sectionSub}>Add your name, birth date, address and Canadian bank account once (about 2 minutes). No Stripe account to manage — uRezource never sees your full bank details.</Text> : null}
-              {stripeStatus?.state !== "ready" && stripeStatus?.state !== "checking" ? (
-                <Button title={stripeStatus?.state === "needs_more" ? "Finish details" : "Add bank details"} onPress={connectStripe} loading={busy} testID="stripe-connect-btn" style={{ marginTop: theme.spacing.md }} />
-              ) : null}
-            </>
-          )}
+            <Text style={[styles.verifiedText, { color: theme.colors.warning }]}>Payouts aren&apos;t available yet.</Text>
+          ) : (() => {
+            const st = stripeStatus?.state && PAYOUT_COPY[stripeStatus.state] ? stripeStatus.state : "not_set_up";
+            const copy = PAYOUT_COPY[st];
+            const color = st === "ready" ? theme.colors.success : st === "needs_more" ? theme.colors.warning : theme.colors.onSurfaceSecondary;
+            return (
+              <>
+                <Text style={[styles.verifiedText, { color }]} testID="get-paid-status">{copy.label}</Text>
+                <Text style={styles.sectionSub} testID="get-paid-sub">{copy.sub}</Text>
+                {stripeStatus?.waiting_cents ? (
+                  <Text style={[styles.sectionSub, { fontWeight: "700", color: theme.colors.onSurface }]} testID="get-paid-waiting">${(stripeStatus.waiting_cents / 100).toFixed(2)} is waiting for you.</Text>
+                ) : null}
+                {copy.cta ? <Button title={copy.cta} onPress={connectStripe} loading={busy} testID="stripe-connect-btn" style={{ marginTop: theme.spacing.md }} /> : null}
+                {copy.cta ? <Text style={styles.finePrint}>Secured by Stripe. uRezource never sees your full bank details.</Text> : null}
+              </>
+            );
+          })()}
         </Card>
 
         {user.role_mode !== "rezourcer" ? <ProCard /> : null}
@@ -333,6 +371,9 @@ const styles = themed(() => ({
   sectionTitle: { fontSize: 17, fontWeight: "700", color: theme.colors.onSurface },
   sectionSub: { fontSize: 13, color: theme.colors.onSurfaceSecondary, marginTop: 4 },
   verifiedText: { fontSize: 13, color: theme.colors.brand, fontWeight: "600", marginTop: theme.spacing.sm },
+  linkRow: { minHeight: 44, justifyContent: "center", marginTop: theme.spacing.xs },
+  linkText: { color: theme.colors.brandPrimary, fontWeight: "700", fontSize: 13 },
+  finePrint: { fontSize: 11, color: theme.colors.muted, marginTop: theme.spacing.sm, textAlign: "center" },
   input: { height: 48, borderRadius: theme.radius.md, backgroundColor: theme.colors.surfaceSecondary, paddingHorizontal: theme.spacing.lg, fontSize: 15, color: theme.colors.onSurface },
   myListing: { flexDirection: "row", alignItems: "center", paddingVertical: theme.spacing.md, borderTopWidth: 1, borderTopColor: theme.colors.border, gap: theme.spacing.sm },
   mlTitle: { fontSize: 14, fontWeight: "600", color: theme.colors.onSurface },

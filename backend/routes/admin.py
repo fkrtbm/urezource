@@ -131,6 +131,44 @@ async def resolve_dispute(dispute_id: str, body: DisputeResolveIn, admin: dict =
 
 
 # ---------------------------------------------------------------- meetup spots
+@router.get("/school-reviews")
+async def school_reviews(admin: dict = Depends(require_admin)):
+    """Unrecognised school domains with students waiting for their Verified Student badge."""
+    groups: dict[str, dict] = {}
+    async for u in db.users.find({"school_pending_review": True, "school_email_verified": True, "status": {"$ne": "deleted"}},
+                                 {"_id": 0, "display_name": 1, "school_email": 1, "institution_name": 1}):
+        domain = (u.get("school_email") or "").lower().split("@")[-1]
+        if not domain:
+            continue
+        g = groups.setdefault(domain, {"domain": domain, "count": 0, "students": [], "schools": set()})
+        g["count"] += 1
+        if len(g["students"]) < 3:
+            g["students"].append(u.get("display_name") or "Student")
+        if u.get("institution_name"):
+            g["schools"].add(u["institution_name"])
+    out = [{**g, "schools": sorted(g["schools"])} for g in groups.values()]
+    return sorted(out, key=lambda g: -g["count"])
+
+
+@router.post("/school-reviews/{domain}/approve")
+async def approve_school(domain: str, admin: dict = Depends(require_admin)):
+    """Approves the whole school: everyone waiting gets the badge, and future students on this domain get it automatically."""
+    domain = domain.lower().strip()
+    await db.approved_school_domains.update_one({"domain": domain}, {"$setOnInsert": {"domain": domain, "approved_by": admin["id"], "approved_at": now()}}, upsert=True)
+    approved = 0
+    async for u in db.users.find({"school_pending_review": True, "school_email_verified": True}, {"_id": 0, "id": 1, "school_email": 1}):
+        email = (u.get("school_email") or "").lower()
+        if email.split("@")[-1] != domain:
+            continue
+        await db.users.update_one({"id": u["id"]}, {"$set": {"verified_school": True, "verified_school_email": email,
+                                                              "verified_at": now(), "school_pending_review": False}})
+        await db.listings.update_many({"provider_id": u["id"]}, {"$set": {"provider_verified": True}})
+        await create_notification(user_id=u["id"], kind="verified", title="You're a Verified Student 🎉",
+                                  body="Your school was approved — your badge is now on your profile.")
+        approved += 1
+    return {"ok": True, "domain": domain, "approved": approved}
+
+
 @router.get("/meetup-spots")
 async def admin_spots(institution_id: str, admin: dict = Depends(require_admin)):
     return await meetup_spots(institution_id)

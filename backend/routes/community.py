@@ -152,13 +152,13 @@ async def send_school_code(body: SendCodeIn, user: dict = Depends(get_current_us
     prev = await db.verify_codes.find_one({"user_id": user["id"]})
     if prev and prev.get("created_at") and (now() - as_utc(prev["created_at"])).total_seconds() < 60:
         raise HTTPException(429, "Please wait a minute before asking for another code")
+    from routes.verify_signup import school_domain_status, assert_school_email_free
+    school_domain_status(email)  # rejects personal mail; unrecognised schools go to the admin review queue
+    if user.get("school_email_verified") and email == (user.get("school_email") or "").lower():
+        raise HTTPException(400, "That's already your confirmed school email")
     if await db.users.find_one({"verified_school_email": email, "id": {"$ne": user["id"]}}):
         raise HTTPException(409, "That school email is already used by another account")
-    domain = email.split("@")[-1]
-    is_edu = domain.endswith(".edu") or ".edu." in domain
-    is_known = domain in KNOWN_SCHOOL_DOMAINS or any(domain.endswith("." + d) for d in KNOWN_SCHOOL_DOMAINS)
-    if not (is_edu or is_known):
-        raise HTTPException(400, "Please use a school email (.edu or recognized Canadian institution domain like utoronto.ca)")
+    await assert_school_email_free(email, user["id"])
     code = f"{random.randint(100000, 999999)}"
     subject, html = verification_code_email(user["display_name"], code)
     try:
@@ -186,9 +186,15 @@ async def confirm_school_code(body: VerifyCodeIn, user: dict = Depends(get_curre
     await db.verify_codes.update_one({"user_id": user["id"]}, {"$inc": {"attempts": 1}})
     if rec["code"] != body.code.strip() or rec["school_email"] != body.school_email.lower().strip():
         raise HTTPException(400, "Invalid code")
-    await db.users.update_one({"id": user["id"]}, {"$set": {
-        "verified_school": True, "verified_school_email": rec["school_email"], "verified_at": now()}})
-    await db.listings.update_many({"provider_id": user["id"]}, {"$set": {"provider_verified": True}})
+    from routes.verify_signup import domain_known
+    # Also used for school transfers: the old badge stays until the new email is confirmed here.
+    sets = {"school_email": rec["school_email"], "school_email_verified": True}
+    if await domain_known(rec["school_email"]):
+        sets.update(verified_school=True, verified_school_email=rec["school_email"], verified_at=now(), school_pending_review=False)
+        await db.listings.update_many({"provider_id": user["id"]}, {"$set": {"provider_verified": True}})
+    else:
+        sets["school_pending_review"] = True
+    await db.users.update_one({"id": user["id"]}, {"$set": sets})
     await db.verify_codes.delete_one({"user_id": user["id"]})
     return strip_id(dict(await db.users.find_one({"id": user["id"]})))
 

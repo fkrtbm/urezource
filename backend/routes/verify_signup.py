@@ -59,6 +59,13 @@ def school_domain_status(email: str) -> str:
     return "unknown"
 
 
+async def domain_known(email: str) -> bool:
+    """Recognised school: on the built-in list, or a domain an admin approved from the school review queue."""
+    if school_domain_status(email) == "known":
+        return True
+    return bool(await db.approved_school_domains.find_one({"domain": email.lower().split("@")[-1]}))
+
+
 def needs_verification(user: dict) -> bool:
     return user.get("role") != "admin" and not user.get("contact_verified")
 
@@ -168,7 +175,7 @@ async def verify_check(body: CheckIn, user: dict = Depends(get_current_user)):
     # Free the number from any unverified holder (legacy sign-ups stored it before confirmation)
     await db.users.update_many({"phone": rec["phone"], "id": {"$ne": user["id"]}, "contact_verified": {"$ne": True}},
                                {"$unset": {"phone": ""}, "$set": {"pending_phone": rec["phone"]}})
-    known = school_domain_status(rec["school_email"]) == "known"
+    known = await domain_known(rec["school_email"])
     sets = {"contact_verified": True, "contact_verified_at": now(), "phone": rec["phone"], "school_email": rec["school_email"],
             "phone_verified": rec["channel"] == "sms" or bool(user.get("phone_verified")),
             "school_email_verified": rec["channel"] == "email" or bool(user.get("school_email_verified")),
